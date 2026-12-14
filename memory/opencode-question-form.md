@@ -20,5 +20,6 @@ is `[data-slot=question-text]`; each answer is a `div[data-slot=question-option]
 `[data-slot=option-label]`, `[data-slot=option-description]` and, as a direct child, the number badge
 `[data-slot=question-option-shortcut]`; the free-text row has `data-custom=true`. The row picks the
 answer through Solid's delegated `click`/`keydown` (listeners on `document`), so a button inside it must
-stop propagation. Only one question shows at a time; paging swaps the box's content. Recheck after an
-app update.
+stop propagation. Only one question shows at a time; moving on swaps the box's content, and the server gets no event for
+it (only `form.replied` once the whole set is answered), so reading later questions is driven from the
+desktop part. Recheck after an app update.

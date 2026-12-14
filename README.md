@@ -31,10 +31,10 @@ are planned.
 
 - Reads replies automatically in the projects you turn it on for: every message as it's written, the
   whole final reply, or its first paragraph.
-- Reads the agent's questions with the answer it recommends; questions in other sessions are announced
-  as "<session> has a question."
+- Reads the agent's questions with the answers it recommends, each question as you reach it; questions
+  in other sessions are announced as "<session> has a question."
 - Speaker buttons in the session header, next to Copy under each reply, next to Quote when you select
-  text, and on each answer of a question. Click again to stop.
+  text, and on a question and each of its answers. Click again to stop.
 - Speeds from 1x to 4x, timed so each preset plays at that speed.
 - Only the session you're viewing speaks; background sessions stay quiet.
 - You choose what stops a reading (a new message, your prompt, both or never), and whether a new
@@ -112,8 +112,8 @@ In the desktop app:
 - **Session header**: reads the last reply. It pulses while anything is being read; click it to stop.
 - **Next to Copy** under each reply: reads that reply; click again to stop.
 - **Next to Quote** when you select text: reads the selection; click again to stop.
-- **On each answer** when the agent asks a question: reads that answer and its description; click again
-  to stop. It doesn't pick the answer.
+- **On a question** the agent asks: next to the question, reads it again with its recommended answers;
+  on each answer, reads that answer and its description. Click again to stop; neither picks an answer.
 - **Command palette**: "Read last reply aloud" and "Read selection aloud". No default shortcut; set one
   under Settings > Shortcuts.
 
@@ -131,7 +131,7 @@ In the desktop app:
 | Only the session you're viewing | On: other tabs and background sessions stay silent | On |
 | Announce questions in other sessions | Say "<session> has a question." for sessions that aren't read, and subagents | On |
 | Speaker under replies | Show the speaker next to Copy | On |
-| Speaker on question answers | Show a speaker on each answer of a question | On |
+| Speaker on question answers | Show speakers next to a question and on each of its answers | On |
 
 ## Configuration
 

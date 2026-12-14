@@ -40,6 +40,7 @@ export default Plugin.define({
       stop: "Stop reading",
       selection: "Read selection aloud",
       answer: "Read this answer aloud",
+      question: "Read this question aloud",
       "selection.empty": "Select some text to read aloud first",
       "settings.title": "Speech",
       "settings.description": "Replies read aloud with Piper",
@@ -64,7 +65,8 @@ export default Plugin.define({
       "settings.reply": "Speaker under replies",
       "settings.reply.description": "Show a speaker button next to the copy button under each reply.",
       "settings.answer": "Speaker on question answers",
-      "settings.answer.description": "Show a speaker button on each answer when the agent asks a question.",
+      "settings.answer.description":
+        "Show speaker buttons next to the question and on each answer when the agent asks a question.",
       "settings.announce": "Announce questions in other sessions",
       "settings.announce.description":
         "When a session that isn't read aloud, or a subagent, asks you a question, say \"<session> has a question.\" Only in projects where /speak is on.",
@@ -303,14 +305,17 @@ export default Plugin.define({
       el.setAttribute("aria-label", active ? ctx.t("stop") : el.dataset.speakIdle!)
       el.title = el.getAttribute("aria-label")!
     }
-    // Reads `text()` with `key`, or stops when that same reading is playing.
-    const readOrStop = (key: string, text: () => string) => {
+    // Starts the reading named `key`, or stops it when it's the one playing. `start` gets the RPC, the
+    // current session and its location.
+    const readOrStop = (key: string, start: (rpc: any, sessionID: string, location: object) => unknown) => {
       const session = ctx.sessions.current()
       if (!session) return
       const location = { location: { directory: session.directory } }
       if (isReading(key)) void ctx.client.rpc(Speak).stop({}, location)
-      else void ctx.client.rpc(Speak).say({ text: text(), sessionID: session.id, key }, location)
+      else void start(ctx.client.rpc(Speak), session.id, location)
     }
+    const sayOrStop = (key: string, text: () => string) =>
+      readOrStop(key, (rpc, sessionID, location) => rpc.say({ text: text(), sessionID, key }, location))
     const removeInjected = (kind: "reply" | "answer") => {
       for (const el of injected.keys()) {
         if (el.dataset.speakButton !== kind) continue
@@ -333,7 +338,7 @@ export default Plugin.define({
         el.dataset.speakIdle = ctx.t("replay")
         const key = () => `part:${part.getAttribute("data-timeline-part-id") ?? ""}`
         el.addEventListener("mousedown", (event) => event.preventDefault())
-        el.addEventListener("click", () => readOrStop(key(), () => partText(part)))
+        el.addEventListener("click", () => sayOrStop(key(), () => partText(part)))
         // After the copy button's tooltip trigger, which wraps the button.
         const anchor = copyButton.closest("[data-slot=text-part-copy-wrapper] > *") ?? copyButton
         anchor.after(el)
@@ -341,58 +346,85 @@ export default Plugin.define({
         paint(el, key())
       }
     }
-    // A speaker on each offered answer when the agent asks a question (CTL-011). No plugin hook exists
-    // for the question box either, so this finds it by the app's markup (OpenCode 2.5.1): the box is
-    // `[data-component=session-question-dock]`, each answer a `[data-slot=question-option]` div; the
-    // free-text answer is marked `data-custom=true` and gets none.
+    // The question box (CTL-014, READ-024). No plugin hook exists for it either, so this finds it by the
+    // app's markup (OpenCode 2.5.1): the box is `[data-component=session-question-dock]`, the question on
+    // screen its `[data-slot=question-text]`, each answer a `[data-slot=question-option]` div; the
+    // free-text answer is marked `data-custom=true`. The box shows one question at a time and swaps its
+    // content as you move between them, so everything is read from it live.
+    const DOCK = "[data-component=session-question-dock]"
+    const OFFERED = "[data-slot=question-option]:not([data-custom=true])"
+    const questionOf = (dock: Element) => dock.querySelector("[data-slot=question-text]")?.textContent?.trim() ?? ""
+    const slotText = (option: Element, slot: string) =>
+      option.querySelector(`[data-slot=${slot}]`)?.textContent?.trim() ?? ""
+    const answersOf = (dock: Element) =>
+      [...dock.querySelectorAll(OFFERED)]
+        .map((option) => ({ label: slotText(option, "option-label"), description: slotText(option, "option-description") }))
+        .filter((answer) => answer.label)
+    const questionKey = (dock: Element) => `question:${questionOf(dock)}`
+    const askQuestion = (dock: Element, asked: boolean) => (rpc: any, sessionID: string, location: object) =>
+      rpc.question({ question: questionOf(dock), answers: answersOf(dock), sessionID, key: questionKey(dock), asked }, location)
     const answerText = (option: Element) =>
       ["option-label", "option-description"]
-        .map((slot) => option.querySelector(`[data-slot=${slot}]`)?.textContent?.trim() ?? "")
+        .map((slot) => slotText(option, slot))
         .filter(Boolean)
         .join("\n")
-    // Keyed by the question and the answer, read live: the box swaps content as you page through questions.
     const answerKey = (option: Element) => {
-      const box = option.closest("[data-component=session-question-dock]")
-      const question = box?.querySelector("[data-slot=question-text]")?.textContent?.trim() ?? ""
-      return `answer:${question}\n${answerText(option)}`
+      const dock = option.closest(DOCK)
+      return `answer:${dock ? questionOf(dock) : ""}\n${answerText(option)}`
+    }
+    // Our speakers sit inside rows and a header that pick answers, fold the box and handle keys on press,
+    // click and keydown, so none of those may reach them from here. Mouse only: out of Tab order, so focus
+    // never lands where the box's own keyboard shortcuts can't reach.
+    const speakerButton = (kind: string, idle: string, onClick: () => void) => {
+      const el = document.createElement("button")
+      el.type = "button"
+      el.tabIndex = -1
+      el.dataset.speakButton = kind
+      el.dataset.speakIdle = idle
+      Object.assign(el.style, {
+        flex: "0 0 auto",
+        alignSelf: "center",
+        width: "24px",
+        height: "24px",
+        padding: "4px",
+        border: "0",
+        borderRadius: "6px",
+        background: "transparent",
+        color: "var(--v2-icon-icon-base, currentColor)",
+        cursor: "pointer",
+      })
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"])
+        el.addEventListener(type, (event) => {
+          event.stopPropagation()
+          if (type === "mousedown") event.preventDefault()
+        })
+      el.addEventListener("keydown", (event) => event.stopPropagation())
+      el.addEventListener("click", (event) => {
+        event.stopPropagation()
+        event.preventDefault()
+        onClick()
+      })
+      return el
     }
     const injectAnswers = () => {
       if (!answersOn()) return
-      const options = document.querySelectorAll(
-        "[data-component=session-question-dock] [data-slot=question-option]:not([data-custom=true])",
-      )
-      for (const option of options) {
+      for (const dock of document.querySelectorAll(DOCK)) {
+        const text = dock.querySelector("[data-slot=question-text]")
+        if (text && !text.querySelector("[data-speak-button]")) {
+          const el = speakerButton("answer", ctx.t("question"), () => readOrStop(questionKey(dock), askQuestion(dock, true)))
+          Object.assign(el.style, { display: "inline-flex", verticalAlign: "middle", marginInlineStart: "6px" })
+          // At the end of the question's last line: inside its last paragraph when it's rendered as Markdown
+          // blocks, since appending after a block puts the speaker on a line of its own.
+          const blocks = text.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6")
+          ;(blocks[blocks.length - 1] ?? text.querySelector("bdi") ?? text).append(el)
+          injected.set(el, () => questionKey(dock))
+          paint(el, questionKey(dock))
+        }
+      }
+      for (const option of document.querySelectorAll(`${DOCK} ${OFFERED}`)) {
         if (option.querySelector("[data-speak-button]") || !option.querySelector("[data-slot=option-label]")) continue
-        const el = document.createElement("button")
-        el.type = "button"
-        el.dataset.speakButton = "answer"
-        el.dataset.speakIdle = ctx.t("answer")
-        Object.assign(el.style, {
-          flex: "0 0 auto",
-          alignSelf: "center",
-          width: "24px",
-          height: "24px",
-          padding: "4px",
-          border: "0",
-          borderRadius: "6px",
-          background: "transparent",
-          color: "var(--v2-icon-icon-base, currentColor)",
-          cursor: "pointer",
-        })
         const key = () => answerKey(option)
-        // The answer row picks the answer on press and click and handles keys, so none of those may
-        // reach it from here.
-        for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"])
-          el.addEventListener(type, (event) => {
-            event.stopPropagation()
-            if (type === "mousedown") event.preventDefault()
-          })
-        el.addEventListener("keydown", (event) => event.stopPropagation())
-        el.addEventListener("click", (event) => {
-          event.stopPropagation()
-          event.preventDefault()
-          readOrStop(key(), () => answerText(option))
-        })
+        const el = speakerButton("answer", ctx.t("answer"), () => sayOrStop(key(), () => answerText(option)))
         const shortcut = option.querySelector("[data-slot=question-option-shortcut]")
         if (shortcut?.parentElement === option) shortcut.before(el)
         else option.append(el)
@@ -400,9 +432,32 @@ export default Plugin.define({
         paint(el, key())
       }
     }
+    // Reads a question the first time you move to it (READ-024). The one on screen when a box appears was
+    // read by the server as the agent asked, so it only counts as heard. Keyed by session, since switching
+    // sessions builds a new box.
+    const boxes = new WeakSet<Element>()
+    const heard = new Set<string>()
+    const watchQuestions = () => {
+      const session = ctx.sessions.current()
+      if (!session) return
+      for (const dock of document.querySelectorAll(DOCK)) {
+        const question = questionOf(dock)
+        if (!question || !dock.querySelector(OFFERED)) continue
+        const id = `${session.id}\n${question}`
+        const fresh = boxes.has(dock) && !heard.has(id)
+        boxes.add(dock)
+        if (heard.size > 500) heard.clear()
+        heard.add(id)
+        if (fresh) {
+          const location = { location: { directory: session.directory } }
+          void askQuestion(dock, false)(ctx.client.rpc(Speak), session.id, location)
+        }
+      }
+    }
     const inject = () => {
       injectReplies()
       injectAnswers()
+      watchQuestions()
       for (const el of injected.keys()) if (!el.isConnected) injected.delete(el)
     }
     let pending = false

@@ -146,7 +146,7 @@ stops on a second click, without choosing the answer.
 |---|---|
 | Rationale | Hear an answer's explanation without reading the box |
 | Priority | Must |
-| Status | Implemented |
+| Status | Retired: speaker on the question added (T-004); replaced by CTL-014 |
 | Source | User, 2026-12-14, T-004 |
 | Verification | Demonstration: not yet checked on screen |
 
@@ -177,3 +177,18 @@ overrides some of them when it sets any.
 | Status | Verified |
 | Source | User, 2026-12-14, T-006 |
 | Verification | Test: reset rewrote the settings file and kept opt-ins; Demonstration: values and switches back to defaults on screen, checked by the user |
+
+### CTL-014 · Speakers on a question
+
+Where the speaker on question answers is on (the default), agent-aloud shall show a speaker next to the
+question that reads it with its recommended answers as in READ-025, and a speaker on each offered answer
+that reads its label and description; each pulses while reading and stops on a second click, without
+choosing an answer.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Hear a question again, or an answer's explanation, without reading the box |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 (CTL-011); question speaker, User, 2026-12-14, T-004 |
+| Verification | Demonstration: question and answer speakers checked on screen by the user; a logged click sent label and description |

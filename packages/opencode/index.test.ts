@@ -46,6 +46,7 @@ const {
   default: plugin,
   firstParagraph,
   PROJECT_FILE,
+  questionReading,
   questionText,
   readProject,
   SPEEDS,
@@ -100,10 +101,11 @@ describe("text clean-up", () => {
   })
 })
 
-// READ-015
+// READ-025
 describe("question text", () => {
   // The form OpenCode 2.5.1's question tool creates: one field per question.
-  const form = (...questions: { question: string; labels: string[] }[]) => ({
+  // `about` is every answer's description; left out, answers have none.
+  const form = (...questions: { question: string; labels: string[]; about?: string }[]) => ({
     id: "frm_1",
     sessionID: "ses_1",
     title: "Questions",
@@ -113,7 +115,7 @@ describe("question text", () => {
       title: "Header",
       description: q.question,
       type: "string",
-      options: q.labels.map((label) => ({ value: label, label, description: `About ${label}` })),
+      options: q.labels.map((label) => ({ value: label, label, ...(q.about ? { description: q.about } : {}) })),
       custom: true,
     })),
   })
@@ -131,6 +133,29 @@ describe("question text", () => {
 
   test("no recommendation reads the question alone", () => {
     expect(questionText(form({ question: "Which one?", labels: ["A", "B"] }))).toBe("Which one?")
+  })
+
+  test("the recommended answer's description follows its label", () => {
+    const text = questionText(
+      form({ question: "When?", labels: ["Live (Recommended)", "Later"], about: "Each message is read as it's written" }),
+    )
+    expect(text).toBe("When?\nRecommended: Live. Each message is read as it's written.")
+  })
+
+  test("several recommended answers: one paragraph each, only the first says Recommended", () => {
+    const answers = [
+      { label: "A (Recommended)", description: "About A." },
+      { label: "B", description: "About B." },
+      { label: "C (Recommended)", description: "About C." },
+      { label: "D (Recommended)" },
+    ]
+    expect(questionReading("Which?", answers)).toBe("Which?\nRecommended: A. About A.\nC. About C.\nD.")
+  })
+
+  test("a label's own end punctuation isn't doubled", () => {
+    expect(questionReading("Go?", [{ label: "Yes, go! (Recommended)", description: "Now!" }])).toBe(
+      "Go?\nRecommended: Yes, go. Now!",
+    )
   })
 
   test("only the first question of several", () => {
@@ -165,7 +190,7 @@ describe("question announcement", () => {
   })
 })
 
-// READ-015 to READ-019 through the plugin, with stand-in Piper and pw-play processes.
+// READ-016 to READ-019, READ-024 through the plugin, with stand-in Piper and pw-play processes.
 describe("question playback", () => {
   const root = mkdtempSync(join(tmpdir(), "agent-aloud-project-"))
   dirs.push(root)
@@ -179,7 +204,7 @@ describe("question playback", () => {
     ["ses_sub", { id: "ses_sub", projectID: "prj_1", parentID: "ses_view", title: "Subagent" }],
     ["ses_other", { id: "ses_other", projectID: "prj_2", title: "Other project" }],
   ])
-  const states: { speaking: boolean; key?: string }[] = []
+  const states: { speaking: boolean; sessionID?: string; key?: string }[] = []
   const sent: string[] = []
   let rpc: any
   let command: any
@@ -333,6 +358,39 @@ describe("question playback", () => {
     await Bun.sleep(10)
     expect(player.killed).toBe(false)
     expect(spoken).toEqual(["Still going"])
+  })
+
+  const later = (input: object) =>
+    rpc.question({
+      question: "Which colour?",
+      answers: [{ label: "Red (Recommended)", description: "Warm" }, { label: "Blue" }],
+      sessionID: "ses_view",
+      ...input,
+    })
+
+  test("a question you move to cuts off what plays and is read with its recommendation", async () => {
+    await rpc.say({ text: "Something long" })
+    await later({ key: "question:Which colour?" })
+    expect(players.at(-2)!.killed).toBe(true)
+    expect(spoken).toEqual(["Something long", "Which colour?"])
+    expect(states.at(-1)).toEqual({ speaking: true, sessionID: "ses_view", key: "question:Which colour?" })
+  })
+
+  test("answering the set stops a question you moved to", async () => {
+    await ask("frm_h", "ses_view")
+    await later({})
+    await push("form.replied", { id: "frm_h", sessionID: "ses_view", answer: {} })
+    await Bun.sleep(10)
+    expect(spoken).toEqual(["Which mode?", "Which colour?"])
+    expect(states.at(-1)).toEqual({ speaking: false })
+  })
+
+  test("moving to a question reads nothing where reading is off; the question speaker still reads", async () => {
+    writeSettings({ projects: [] })
+    await later({})
+    expect(spoken).toEqual([])
+    await later({ asked: true })
+    expect(spoken).toEqual(["Which colour?"])
   })
 
   test("nothing for other projects, or with announcements off", async () => {

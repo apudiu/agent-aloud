@@ -199,7 +199,7 @@ label without the mark, in every reading mode, treating it as a new model messag
 |---|---|
 | Rationale | A question pauses the work until the user answers; the recommendation is often the answer |
 | Priority | Must |
-| Status | Implemented |
+| Status | Retired: later questions and several recommended answers (T-004); replaced by READ-024 |
 | Source | User, 2026-12-14, T-004 |
 | Verification | Test: text extraction on sample questions; a stand-in reading of a real question |
 
@@ -309,3 +309,35 @@ agent-aloud shall read at 1.4 times until the user picks another speed.
 | Status | Verified |
 | Source | User, 2026-12-14, T-005 |
 | Verification | Test: unit test of the defaults |
+
+### READ-024 · Questions
+
+Where automatic reading is on, when the agent asks the user a question, agent-aloud shall read the
+question on screen and then "Recommended:" with the labels of all answers marked "(Recommended)",
+without the mark, joined as "A, B and C", in every reading mode, treating it as a new model message for
+READ-021; when the user moves to a question of the same set not read yet, agent-aloud shall stop what is
+playing and read that question the same way.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A question pauses the work until the user answers; the recommendations are often the answer |
+| Priority | Must |
+| Status | Retired: recommended answers now read with their descriptions (T-004); replaced by READ-025 |
+| Source | User, 2026-12-14 (READ-015); later questions and several recommendations, User, 2026-12-14, T-004 |
+| Verification | Test: text built for one, several and no recommendations; moving to a new question read it once; Demonstration: a three-question set checked by ear by the user |
+
+### READ-025 · Questions
+
+Where automatic reading is on, when the agent asks the user a question, agent-aloud shall read the
+question on screen and then each answer marked "(Recommended)", without the mark, as its label followed
+by its description, the first one preceded by "Recommended:", each as its own paragraph, in every reading
+mode, treating it as a new model message for READ-021; when the user moves to a question of the same set
+not read yet, agent-aloud shall stop what is playing and read that question the same way.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A question pauses the work until the user answers; the recommendations and why are often the answer |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 (READ-015, READ-024); descriptions, User, 2026-12-14, T-004 |
+| Verification | Test: text built for one, several and no recommendations; Demonstration: one and several recommendations with descriptions, moving on and going back, checked by ear by the user |

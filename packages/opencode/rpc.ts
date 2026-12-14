@@ -33,6 +33,31 @@ export const Speak = Rpc.define({
       },
       output: empty,
     },
+    // A question shown in the desktop app's question box, with all its answers: one the user moved
+    // to (read where automatic reading is on), or one the question speaker asked for (`asked`).
+    question: {
+      input: {
+        type: "object",
+        properties: {
+          question: { type: "string" },
+          answers: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { label: { type: "string" }, description: { type: "string" } },
+              required: ["label"],
+              additionalProperties: false,
+            },
+          },
+          sessionID: { type: "string" },
+          key: { type: "string" },
+          asked: { type: "boolean" },
+        },
+        required: ["question", "answers"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
     // The chosen speed preset and the presets on offer, for the Settings page.
     speed: {
       input: empty,

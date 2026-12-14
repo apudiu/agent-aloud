@@ -21,6 +21,6 @@ All notable changes to agent-aloud. The format follows
 - `/speak reset` puts the settings back to their defaults.
 - Settings > Speech page in the OpenCode desktop app. Out of the box it reads every message as it's
   written, at 1.4x, and a new model message cuts in at once.
-- Questions the agent asks are read aloud with their recommended answer, and each answer has a speaker
-  button. Questions in sessions you aren't viewing, and from subagents, are announced as
+- Questions the agent asks are read aloud with their recommended answers, each one as you reach it, and
+  the question and each answer have a speaker button. Questions in sessions you aren't viewing, and from subagents, are announced as
   "<session> has a question."

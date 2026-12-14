@@ -223,6 +223,9 @@ const shared: {
   windows: Map<string, { ids: string[]; at: number }>
   // Questions answered or dismissed; their readings are skipped if they haven't started (READ-016).
   closedForms: Set<string>
+  // The question set open in each session (the asking one and its top-level one), so a later question
+  // read from the desktop app stops when the set is answered.
+  openForms: Map<string, string>
   state: SpeakState
   seen: Set<string>
   senders: Set<Emit>
@@ -230,6 +233,7 @@ const shared: {
 shared.queue ??= []
 shared.windows ??= new Map()
 shared.closedForms ??= new Set()
+shared.openForms ??= new Map()
 
 // Windows report every minute; one silent for two is treated as closed (crashed or killed).
 const WINDOW_STALE_MS = 120_000
@@ -326,6 +330,7 @@ function cutIn(reading: Reading, finish: boolean) {
 function closeForm(formID: string) {
   if (shared.closedForms.size > 200) shared.closedForms.clear()
   shared.closedForms.add(formID)
+  for (const [sessionID, id] of shared.openForms) if (id === formID) shared.openForms.delete(sessionID)
   shared.queue = shared.queue.filter((reading) => reading.formID !== formID)
   const current = shared.current
   if (current?.formID !== formID) return
@@ -437,19 +442,42 @@ export function wholeReply(markdown: string): string {
 // The question tool's mark on the answer it recommends, at the end of the label.
 const RECOMMENDED = /\s*\(recommended\)\s*$/i
 
-// What to read when the agent asks a question (READ-015): the first question, then its recommended
-// answer if one is marked. The question tool's form (OpenCode 2.5.1) has one field per question, the
+// An offered answer of a question, as the form and the question box show it.
+export interface Answer {
+  label: string
+  description?: string
+}
+
+// A question as read aloud (READ-025): the question, then each answer marked "(Recommended)" as its
+// label and description, the first after "Recommended:", one paragraph each; just the question when
+// none is marked.
+export function questionReading(question: string, answers: readonly Answer[]): string | undefined {
+  const text = wholeReply(question)
+  if (!text) return undefined
+  const sentence = (part: string) => (part && !/[.!?]$/.test(part) ? `${part}.` : part)
+  const marked = answers
+    .filter((answer) => RECOMMENDED.test(answer.label))
+    .map((answer) => {
+      const label = speakable(answer.label.replace(RECOMMENDED, "")).replace(/[.!?:;,]+$/, "")
+      return [sentence(label), sentence(speakable(answer.description ?? ""))].filter(Boolean).join(" ")
+    })
+    .filter(Boolean)
+  return [text, ...marked.map((line, i) => (i === 0 ? `Recommended: ${line}` : line))].join("\n")
+}
+
+// What to read when the agent asks: the first question of the set; later ones are read as the user moves
+// to them (the `question` RPC). The question tool's form (OpenCode 2.5.1) has one field per question, the
 // question in `description`, its short header in `title`, and the answers in `options`.
 export function questionText(form: any): string | undefined {
   if (form?.metadata?.kind !== "question") return undefined
   const field = form.fields?.[0]
-  const question = wholeReply(String(field?.description ?? "")) || wholeReply(String(field?.title ?? ""))
-  if (!question) return undefined
-  const options: any[] = Array.isArray(field.options) ? field.options : []
-  const marked = options.find((option) => RECOMMENDED.test(String(option?.label ?? "")))
-  const label = marked ? speakable(String(marked.label).replace(RECOMMENDED, "")) : ""
-  if (!label) return question
-  return `${question}\nRecommended: ${/[.!?]$/.test(label) ? label : `${label}.`}`
+  const answers: Answer[] = (Array.isArray(field?.options) ? field.options : []).map((option: any) => ({
+    label: String(option?.label ?? ""),
+    description: typeof option?.description === "string" ? option.description : undefined,
+  }))
+  return (
+    questionReading(String(field?.description ?? ""), answers) ?? questionReading(String(field?.title ?? ""), answers)
+  )
 }
 
 // Said for a question in a session that isn't read automatically, or in a subagent (READ-017, READ-018).
@@ -621,6 +649,23 @@ export default {
         if (lines.length) say({ text: lines.join("\n"), sound: effective().sound, sessionID, key })
         return {}
       },
+      // A question from the desktop app's question box (READ-024, CTL-014): one the user moved to
+      // (`asked` false; read only where automatic reading is on) or the question speaker (`asked` true).
+      // Either way it cuts off what plays: the user moved on or asked.
+      question: async (input: unknown) => {
+        const { question, answers, sessionID, key, asked } = input as {
+          question: string
+          answers: Answer[]
+          sessionID?: string
+          key?: string
+          asked?: boolean
+        }
+        if (!asked && !effective().enabled) return {}
+        const text = questionReading(question, answers)
+        const formID = sessionID ? shared.openForms.get(sessionID) : undefined
+        if (text) say({ text, sound: effective().sound, sessionID, key, formID: asked ? undefined : formID })
+        return {}
+      },
       project: async () => readProject(root),
       speed: async () => ({ speed: readConfig().speed, speeds: [...SPEEDS.keys()] }),
       setSpeed: async (input: unknown) => {
@@ -700,7 +745,9 @@ export default {
             if (shared.seen.size > 500) shared.seen.clear()
             // Answered while the sessions were being looked up: don't cut into the current reading for it.
             if (shared.closedForms.has(form.id)) continue
-            // Read in every mode, as a new model message (READ-015); a subagent's question, or one in a
+            shared.openForms.set(form.sessionID, form.id)
+            shared.openForms.set(top.id, form.id)
+            // Read in every mode, as a new model message (READ-024); a subagent's question, or one in a
             // session that isn't read automatically, is only announced, after the current reading (READ-017, READ-018).
             if (!session.parentID && (!openOnly || openInApp(top.id)))
               read({ text: question, sound, sessionID: top.id, formID: form.id })
