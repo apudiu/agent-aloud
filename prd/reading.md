@@ -188,3 +188,70 @@ shall start it at once and stop whatever is playing.
 | Status | Verified |
 | Source | User, 2026-12-14 |
 | Verification | Test: replay during a reading replaced it |
+
+### READ-015 · Questions
+
+Where automatic reading is on, when the agent asks the user a question, agent-aloud shall read the first
+question and, if one of its answers is marked "(Recommended)", then "Recommended:" and that answer's
+label without the mark, in every reading mode, treating it as a new model message for READ-007.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A question pauses the work until the user answers; the recommendation is often the answer |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Test: text extraction on sample questions; a stand-in reading of a real question |
+
+### READ-016 · Answered questions stop
+
+When the user answers or dismisses a question that is being read, agent-aloud shall stop reading it.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Once answered, the rest of the question is noise |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Test: answering during a stand-in reading stopped it |
+
+### READ-017 · Questions in other sessions
+
+Where announcing questions in other sessions is on (the default), when a session in an opted-in project
+that is not being read automatically under READ-005 asks the user a question, agent-aloud shall say
+"<session title> has a question." ("A session has a question." when untitled) after the current reading
+ends, and drop the announcement if the question is answered first.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A question stalls a session in the background until the user notices it |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Test: a background session's question queued the announcement after the current reading |
+
+### READ-018 · Subagent questions
+
+When a subagent session asks the user a question in an opted-in project, agent-aloud shall announce it
+as in READ-017 with its top-level session's title, whether or not that session is on screen.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A subagent's question blocks its parent's work; READ-004 keeps its text from being read |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Test: a subagent's question announced the parent's title |
+
+### READ-019 · Reloads keep reading
+
+When OpenCode reloads agent-aloud, agent-aloud shall keep the current reading and those waiting after
+it playing.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A reload (the plugin edited or updated) cut readings off mid-sentence |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Test: disposing a plugin instance left the reading playing |

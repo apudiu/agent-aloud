@@ -1,10 +1,59 @@
-import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test"
+import { EventEmitter } from "node:events"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { firstParagraph, PROJECT_FILE, readProject, SPEEDS, wholeReply } from "./index.ts"
+import { PassThrough } from "node:stream"
 
-const dirs: string[] = []
+// Playback tests run the real plugin with stand-in processes and a throwaway home (so speak.json is a
+// test file): both must be in place before index.ts loads, hence the import below them.
+const home = mkdtempSync(join(tmpdir(), "agent-aloud-home-"))
+// Bun's homedir() ignores a changed HOME, so replace it.
+const os = await import("node:os")
+mock.module("node:os", () => ({ ...os, homedir: () => home }))
+const configPath = join(home, ".config/opencode/speak.json")
+
+class FakeChild extends EventEmitter {
+  stdin = new PassThrough()
+  stdout = new PassThrough()
+  killed = false
+  kill() {
+    if (!this.killed) queueMicrotask(() => this.emit("exit"))
+    this.killed = true
+    return true
+  }
+}
+// Paragraphs handed to Piper, and the pw-play processes, newest last.
+const spoken: string[] = []
+const players: FakeChild[] = []
+mock.module("node:child_process", () => ({
+  spawn: (command: string) => {
+    const child = new FakeChild()
+    if (command === "pw-play") players.push(child)
+    else if (command !== "ffmpeg") {
+      const end = child.stdin.end.bind(child.stdin)
+      child.stdin.end = ((chunk?: unknown) => {
+        if (chunk) spoken.push(String(chunk))
+        return end()
+      }) as typeof child.stdin.end
+    }
+    return child
+  },
+}))
+
+const {
+  announcement,
+  default: plugin,
+  firstParagraph,
+  PROJECT_FILE,
+  questionText,
+  readProject,
+  SPEEDS,
+  wholeReply,
+} =
+  await import("./index.ts")
+
+const dirs: string[] = [home]
 const project = (contents?: string) => {
   const dir = mkdtempSync(join(tmpdir(), "agent-aloud-test-"))
   dirs.push(dir)
@@ -51,6 +100,204 @@ describe("text clean-up", () => {
   })
 })
 
+// READ-015
+describe("question text", () => {
+  // The form OpenCode 2.5.1's question tool creates: one field per question.
+  const form = (...questions: { question: string; labels: string[] }[]) => ({
+    id: "frm_1",
+    sessionID: "ses_1",
+    title: "Questions",
+    metadata: { kind: "question" },
+    fields: questions.map((q, i) => ({
+      key: `q${i}`,
+      title: "Header",
+      description: q.question,
+      type: "string",
+      options: q.labels.map((label) => ({ value: label, label, description: `About ${label}` })),
+      custom: true,
+    })),
+  })
+
+  test("reads the question, then the recommended answer without its mark", () => {
+    const text = questionText(
+      form({ question: "When should messages be read?", labels: ["Live, as each appears (Recommended)", "All at the end"] }),
+    )
+    expect(text).toBe("When should messages be read?\nRecommended: Live, as each appears.")
+  })
+
+  test("finds the mark on any answer, not only the first", () => {
+    expect(questionText(form({ question: "Which?", labels: ["A", "B (recommended)"] }))).toBe("Which?\nRecommended: B.")
+  })
+
+  test("no recommendation reads the question alone", () => {
+    expect(questionText(form({ question: "Which one?", labels: ["A", "B"] }))).toBe("Which one?")
+  })
+
+  test("only the first question of several", () => {
+    const text = questionText(
+      form({ question: "First?", labels: ["Yes (Recommended)"] }, { question: "Second?", labels: ["No (Recommended)"] }),
+    )
+    expect(text).toBe("First?\nRecommended: Yes.")
+  })
+
+  test("Markdown in the question and the label is cleaned up", () => {
+    const text = questionText(form({ question: "Use **`bun test`** here?", labels: ["`bun` (Recommended)"] }))
+    expect(text).toBe("Use bun test here?\nRecommended: bun.")
+  })
+
+  test("other forms read nothing; a question with no readable text falls back to its header", () => {
+    expect(questionText({ ...form({ question: "Token?", labels: [] }), metadata: { kind: "mcp" } })).toBeUndefined()
+    expect(questionText(form({ question: "", labels: ["A (Recommended)"] }))).toBe("Header\nRecommended: A.")
+    expect(questionText(form({ question: "```\ncode\n```", labels: [] }))).toBe("Header")
+    expect(questionText({ metadata: { kind: "question" }, fields: [] })).toBeUndefined()
+  })
+})
+
+// READ-017
+describe("question announcement", () => {
+  test("names the session, without doubling its end punctuation", () => {
+    expect(announcement("Fix the build.")).toBe("Fix the build has a question.")
+  })
+
+  test("untitled sessions", () => {
+    expect(announcement(undefined)).toBe("A session has a question.")
+    expect(announcement("  ")).toBe("A session has a question.")
+  })
+})
+
+// READ-015 to READ-019 through the plugin, with stand-in Piper and pw-play processes.
+describe("question playback", () => {
+  const root = mkdtempSync(join(tmpdir(), "agent-aloud-project-"))
+  dirs.push(root)
+  const writeSettings = (extra: object = {}) => {
+    mkdirSync(join(home, ".config/opencode"), { recursive: true })
+    writeFileSync(configPath, JSON.stringify({ projects: [root], interrupt: "never", ...extra }))
+  }
+  const sessions = new Map<string, object>([
+    ["ses_view", { id: "ses_view", projectID: "prj_1", title: "Viewed work" }],
+    ["ses_back", { id: "ses_back", projectID: "prj_1", title: "Background work" }],
+    ["ses_sub", { id: "ses_sub", projectID: "prj_1", parentID: "ses_view", title: "Subagent" }],
+    ["ses_other", { id: "ses_other", projectID: "prj_2", title: "Other project" }],
+  ])
+  const states: { speaking: boolean; key?: string }[] = []
+  let rpc: any
+  let dispose: () => void
+
+  // The plugin's event stream: events pushed here are handled in order.
+  const pending: object[] = []
+  let wake: (() => void) | undefined
+  const stream = {
+    async *[Symbol.asyncIterator]() {
+      while (true) {
+        while (pending.length) yield pending.shift()
+        await new Promise<void>((resolve) => (wake = resolve))
+      }
+    },
+  }
+  let eventID = 0
+  const push = async (type: string, data: object) => {
+    pending.push({ id: `evt_${++eventID}`, type, data })
+    wake?.()
+    await Bun.sleep(10)
+  }
+  const ask = (formID: string, sessionID: string) =>
+    push("form.created", {
+      form: {
+        id: formID,
+        sessionID,
+        title: "Questions",
+        metadata: { kind: "question" },
+        fields: [{ key: "q0", title: "Mode", description: "Which mode?", type: "string", options: [{ value: "Fast (Recommended)", label: "Fast (Recommended)" }] }],
+      },
+    })
+  // The current paragraph finishes playing.
+  const finish = async () => {
+    players.at(-1)?.emit("exit")
+    await Bun.sleep(10)
+  }
+
+  beforeAll(async () => {
+    writeSettings()
+    dispose = await plugin.setup({
+      location: { directory: root, project: { id: "prj_1", canonical: root, directory: root } },
+      session: {
+        get: async ({ sessionID }: { sessionID: string }) => ({ data: sessions.get(sessionID) }),
+        context: async () => ({ data: [] }),
+      },
+      command: { transform: async () => {} },
+      rpc: {
+        register: async (_contract: unknown, handlers: unknown) => {
+          rpc = handlers
+          return { events: { emit: async (_name: string, state: any) => void states.push(state) }, dispose: async () => {} }
+        },
+      },
+      event: { subscribe: () => stream },
+    })
+    await rpc.openSessions({ window: "w1", ids: ["ses_view"] })
+  })
+  afterEach(async () => {
+    await rpc.stop()
+    writeSettings()
+    spoken.length = 0
+    states.length = 0
+  })
+  afterAll(() => dispose())
+
+  test("the viewed session's question is read with its recommendation", async () => {
+    await ask("frm_a", "ses_view")
+    expect(spoken).toEqual(["Which mode?"])
+    await finish()
+    expect(spoken).toEqual(["Which mode?", "Recommended: Fast."])
+  })
+
+  test("answering a question being read moves on to what waits after it", async () => {
+    await ask("frm_b", "ses_view")
+    await ask("frm_c", "ses_back")
+    await push("form.replied", { id: "frm_b", sessionID: "ses_view", answer: {} })
+    expect(spoken).toEqual(["Which mode?", "Background work has a question."])
+  })
+
+  test("answering a question still waiting drops it", async () => {
+    await rpc.say({ text: "A long reading", key: "part:1" })
+    expect(states.at(-1)).toEqual({ speaking: true, key: "part:1" })
+    await ask("frm_d", "ses_view")
+    await push("form.cancelled", { id: "frm_d", sessionID: "ses_view" })
+    await finish()
+    expect(spoken).toEqual(["A long reading"])
+    expect(states.at(-1)).toEqual({ speaking: false })
+  })
+
+  test("a subagent's question is announced with its top-level session's title", async () => {
+    await ask("frm_e", "ses_sub")
+    expect(spoken).toEqual(["Viewed work has a question."])
+  })
+
+  // READ-019
+  test("a reload leaves the reading playing", async () => {
+    await rpc.say({ text: "Still going" })
+    const player = players.at(-1)!
+    const quiet = { async *[Symbol.asyncIterator]() {} }
+    const reloaded = await plugin.setup({
+      location: { directory: root, project: { id: "prj_1", canonical: root, directory: root } },
+      session: { get: async () => ({}), context: async () => ({ data: [] }) },
+      command: { transform: async () => {} },
+      rpc: { register: async () => ({ events: { emit: async () => {} }, dispose: async () => {} }) },
+      event: { subscribe: () => quiet },
+    })
+    reloaded()
+    await Bun.sleep(10)
+    expect(player.killed).toBe(false)
+    expect(spoken).toEqual(["Still going"])
+  })
+
+  test("nothing for other projects, or with announcements off", async () => {
+    await ask("frm_f", "ses_other")
+    writeSettings({ announceQuestions: false })
+    await ask("frm_g", "ses_back")
+    expect(spoken).toEqual([])
+  })
+})
+
 // SET-002, SET-004
 describe("project file", () => {
   test("reads JSONC with comments and trailing commas", () => {
@@ -63,6 +310,7 @@ describe("project file", () => {
   "speed": 1.4,
   "selectionButton": false,
   "replyButton": true,
+  "answerButton": false,
 }
 `)
     expect(readProject(dir)).toEqual({
@@ -73,6 +321,7 @@ describe("project file", () => {
       speed: 1.4,
       selectionButton: false,
       replyButton: true,
+      answerButton: false,
     })
   })
 

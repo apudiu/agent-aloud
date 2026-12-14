@@ -135,3 +135,17 @@ message asking them to select text first.
 | Status | Implemented |
 | Source | User, 2026-12-14 |
 | Verification | Demonstration: not yet checked on screen |
+
+### CTL-011 · Speaker on question answers
+
+Where the speaker on question answers is on (the default), agent-aloud shall show a speaker on each
+offered answer of a question that reads the answer's label and description, pulses while reading, and
+stops on a second click, without choosing the answer.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Hear an answer's explanation without reading the box |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Demonstration: not yet checked on screen |

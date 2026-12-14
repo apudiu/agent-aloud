@@ -11,5 +11,7 @@ decisions (`docs/decisions/`). Rules: `AGENTS.md` → Knowledge.
 - [Session events for reading](memory/opencode-session-events-for-reading.md): execution.started/succeeded and text.ended drive reading; API commands add no history.
 - [Desktop loads GUI from config only](memory/opencode-desktop-loads-gui-from-config-only.md): list the plugin in opencode.jsonc, keep it out of plugins/.
 - [Copy and Quote markup](memory/opencode-copy-quote-markup.md): injected speakers rely on app markup (2.5.1); act on pointerdown.
+- [Question form](memory/opencode-question-form.md): questions are forms (form.created, kind "question", "(Recommended)" label); question box markup.
+- [Bun homedir ignores HOME](memory/bun-homedir-ignores-home.md): tests mock node:os and child_process before importing index.ts.
 - [pw-play needs --raw](memory/pw-play-needs-raw.md): without it pw-play hangs and ignores SIGTERM.
 - [Piper length-scale isn't 1/speed](memory/piper-length-scale-not-inverse-speed.md): measured speed table; ffmpeg atempo above 2x.

@@ -1,7 +1,8 @@
 // Desktop part: a session header button and palette commands. The button reads the last reply aloud
 // (`/speak again`), shows an animated icon while that session's reply plays, and stops it when clicked again.
 // "Read selection aloud" reads the selected text; it has no default keybind (set one in Settings > Shortcuts).
-import { createEffect, createSignal, onMount } from "solid-js"
+// Speakers are also injected under replies, on text selections and on the answers of a question.
+import { createEffect, createSignal, onMount, untrack } from "solid-js"
 import { Schema } from "effect"
 import { Command, Plugin, SettingsPage, Slot, Store } from "@opencode/plugin/gui"
 import { Speak, type SpeakState } from "../rpc"
@@ -31,12 +32,14 @@ export default Plugin.define({
     prefs: Store.global(Schema.Struct({ selectionButton: Schema.Boolean }), { selectionButton: true }),
     // Its own store so the existing prefs value needs no migration.
     reply: Store.global(Schema.Struct({ enabled: Schema.Boolean }), { enabled: true }),
+    answers: Store.global(Schema.Struct({ enabled: Schema.Boolean }), { enabled: true }),
   },
   i18n: {
     en: {
       replay: "Read last reply aloud",
       stop: "Stop reading",
       selection: "Read selection aloud",
+      answer: "Read this answer aloud",
       "selection.empty": "Select some text to read aloud first",
       "settings.title": "Speech",
       "settings.description": "Replies read aloud with Piper",
@@ -60,6 +63,11 @@ export default Plugin.define({
       "settings.selection.description": "Show a speaker button next to Quote when you select text in a session.",
       "settings.reply": "Speaker under replies",
       "settings.reply.description": "Show a speaker button next to the copy button under each reply.",
+      "settings.answer": "Speaker on question answers",
+      "settings.answer.description": "Show a speaker button on each answer when the agent asks a question.",
+      "settings.announce": "Announce questions in other sessions",
+      "settings.announce.description":
+        "When a session that isn't read aloud, or a subagent, asks you a question, say \"<session> has a question.\" Only in projects where /speak is on.",
       "settings.openOnly": "Only the session you're viewing",
       "settings.openOnly.description":
         "Read replies automatically only for the session on screen. Sessions in other tabs stay silent. Turn off to also hear sessions used from the terminal UI.",
@@ -68,7 +76,11 @@ export default Plugin.define({
   setup(ctx) {
     const [state, setState] = createSignal<SpeakState>({ speaking: false })
     // The current project's .speak.jsonc overrides; they win over the switches on Settings > Speech.
-    const [projectFile, setProjectFile] = createSignal<{ selectionButton?: boolean; replyButton?: boolean }>({})
+    const [projectFile, setProjectFile] = createSignal<{
+      selectionButton?: boolean
+      replyButton?: boolean
+      answerButton?: boolean
+    }>({})
     const refreshProject = () => {
       const directory = ctx.sessions.current()?.directory
       if (!directory) return setProjectFile({})
@@ -85,6 +97,7 @@ export default Plugin.define({
     window.addEventListener("focus", refreshProject, { signal: ctx.signal })
     const selectionOn = () => projectFile().selectionButton ?? ctx.stores.prefs.value.selectionButton
     const replyOn = () => projectFile().replyButton ?? ctx.stores.reply.value.enabled
+    const answersOn = () => projectFile().answerButton ?? ctx.stores.answers.value.enabled
 
     // Any reading counts, whichever session it came from, so the header button can always stop it.
     const reading = () => state().speaking
@@ -257,8 +270,10 @@ export default Plugin.define({
 
     // A speaker beside each reply's copy button. There is no plugin hook for that row, so this finds it by
     // the app's own `data-slot="text-part-copy-wrapper"` marker (OpenCode 2.5.1); an update may move it.
-    let readingPart: string | undefined
-    const injected = new Set<HTMLButtonElement>()
+    // Each injected speaker knows the key it reads with; the server echoes the key of the reading in
+    // progress, so only that speaker pulses, even when one reading replaces another.
+    const injected = new Map<HTMLButtonElement, () => string>()
+    const isReading = (key: string) => state().speaking && state().key === key
     const partText = (part: Element) => {
       const copy = part.cloneNode(true) as HTMLElement
       copy.querySelectorAll("pre, table, button, [data-slot=text-part-copy-wrapper]").forEach((e) => e.remove())
@@ -268,18 +283,29 @@ export default Plugin.define({
       copy.remove()
       return text
     }
-    const paint = (el: HTMLButtonElement) => {
-      const active = state().speaking && readingPart !== undefined && el.dataset.speakPart === readingPart
+    const paint = (el: HTMLButtonElement, key: string) => {
+      const active = isReading(key)
       el.innerHTML = active ? speaking : speaker
       el.querySelector("svg")?.setAttribute("style", "display:block;width:16px;height:16px")
-      el.setAttribute("aria-label", active ? ctx.t("stop") : ctx.t("replay"))
+      el.setAttribute("aria-label", active ? ctx.t("stop") : el.dataset.speakIdle!)
       el.title = el.getAttribute("aria-label")!
     }
-    const removeInjected = () => {
-      for (const el of injected) el.remove()
-      injected.clear()
+    // Reads `text()` with `key`, or stops when that same reading is playing.
+    const readOrStop = (key: string, text: () => string) => {
+      const session = ctx.sessions.current()
+      if (!session) return
+      const location = { location: { directory: session.directory } }
+      if (isReading(key)) void ctx.client.rpc(Speak).stop({}, location)
+      else void ctx.client.rpc(Speak).say({ text: text(), sessionID: session.id, key }, location)
     }
-    const inject = () => {
+    const removeInjected = (kind: "reply" | "answer") => {
+      for (const el of injected.keys()) {
+        if (el.dataset.speakButton !== kind) continue
+        el.remove()
+        injected.delete(el)
+      }
+    }
+    const injectReplies = () => {
       if (!replyOn()) return
       for (const wrapper of document.querySelectorAll("[data-slot=text-part-copy-wrapper]")) {
         if (wrapper.querySelector("[data-speak-button]")) continue
@@ -290,27 +316,81 @@ export default Plugin.define({
         el.type = "button"
         el.className = copyButton.className
         for (const { name, value } of copyButton.attributes) if (name.startsWith("data-")) el.setAttribute(name, value)
-        el.dataset.speakButton = ""
-        el.dataset.speakPart = part.getAttribute("data-timeline-part-id") ?? ""
+        el.dataset.speakButton = "reply"
+        el.dataset.speakIdle = ctx.t("replay")
+        const key = () => `part:${part.getAttribute("data-timeline-part-id") ?? ""}`
         el.addEventListener("mousedown", (event) => event.preventDefault())
-        el.addEventListener("click", () => {
-          const session = ctx.sessions.current()
-          if (!session) return
-          const location = { location: { directory: session.directory } }
-          if (state().speaking && readingPart === el.dataset.speakPart) {
-            void ctx.client.rpc(Speak).stop({}, location)
-            return
-          }
-          readingPart = el.dataset.speakPart
-          void ctx.client.rpc(Speak).say({ text: partText(part), sessionID: session.id }, location)
-        })
+        el.addEventListener("click", () => readOrStop(key(), () => partText(part)))
         // After the copy button's tooltip trigger, which wraps the button.
         const anchor = copyButton.closest("[data-slot=text-part-copy-wrapper] > *") ?? copyButton
         anchor.after(el)
-        injected.add(el)
-        paint(el)
+        injected.set(el, key)
+        paint(el, key())
       }
-      for (const el of injected) if (!el.isConnected) injected.delete(el)
+    }
+    // A speaker on each offered answer when the agent asks a question (CTL-011). No plugin hook exists
+    // for the question box either, so this finds it by the app's markup (OpenCode 2.5.1): the box is
+    // `[data-component=session-question-dock]`, each answer a `[data-slot=question-option]` div; the
+    // free-text answer is marked `data-custom=true` and gets none.
+    const answerText = (option: Element) =>
+      ["option-label", "option-description"]
+        .map((slot) => option.querySelector(`[data-slot=${slot}]`)?.textContent?.trim() ?? "")
+        .filter(Boolean)
+        .join("\n")
+    // Keyed by the question and the answer, read live: the box swaps content as you page through questions.
+    const answerKey = (option: Element) => {
+      const box = option.closest("[data-component=session-question-dock]")
+      const question = box?.querySelector("[data-slot=question-text]")?.textContent?.trim() ?? ""
+      return `answer:${question}\n${answerText(option)}`
+    }
+    const injectAnswers = () => {
+      if (!answersOn()) return
+      const options = document.querySelectorAll(
+        "[data-component=session-question-dock] [data-slot=question-option]:not([data-custom=true])",
+      )
+      for (const option of options) {
+        if (option.querySelector("[data-speak-button]") || !option.querySelector("[data-slot=option-label]")) continue
+        const el = document.createElement("button")
+        el.type = "button"
+        el.dataset.speakButton = "answer"
+        el.dataset.speakIdle = ctx.t("answer")
+        Object.assign(el.style, {
+          flex: "0 0 auto",
+          alignSelf: "center",
+          width: "24px",
+          height: "24px",
+          padding: "4px",
+          border: "0",
+          borderRadius: "6px",
+          background: "transparent",
+          color: "var(--v2-icon-icon-base, currentColor)",
+          cursor: "pointer",
+        })
+        const key = () => answerKey(option)
+        // The answer row picks the answer on press and click and handles keys, so none of those may
+        // reach it from here.
+        for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"])
+          el.addEventListener(type, (event) => {
+            event.stopPropagation()
+            if (type === "mousedown") event.preventDefault()
+          })
+        el.addEventListener("keydown", (event) => event.stopPropagation())
+        el.addEventListener("click", (event) => {
+          event.stopPropagation()
+          event.preventDefault()
+          readOrStop(key(), () => answerText(option))
+        })
+        const shortcut = option.querySelector("[data-slot=question-option-shortcut]")
+        if (shortcut?.parentElement === option) shortcut.before(el)
+        else option.append(el)
+        injected.set(el, key)
+        paint(el, key())
+      }
+    }
+    const inject = () => {
+      injectReplies()
+      injectAnswers()
+      for (const el of injected.keys()) if (!el.isConnected) injected.delete(el)
     }
     let pending = false
     const observer = new MutationObserver(() => {
@@ -322,17 +402,23 @@ export default Plugin.define({
       })
     })
     observer.observe(document.body, { childList: true, subtree: true })
+    // Untracked so painting the new speakers doesn't make these effects re-run on every reading change.
     createEffect(() => {
-      if (replyOn()) inject()
-      else removeInjected()
+      if (replyOn()) untrack(injectReplies)
+      else removeInjected("reply")
     })
     createEffect(() => {
-      if (!state().speaking) readingPart = undefined
-      for (const el of injected) paint(el)
+      if (answersOn()) untrack(injectAnswers)
+      else removeInjected("answer")
+    })
+    createEffect(() => {
+      state()
+      for (const [el, key] of injected) paint(el, key())
     })
     ctx.signal.addEventListener("abort", () => {
       observer.disconnect()
-      removeInjected()
+      removeInjected("reply")
+      removeInjected("answer")
     })
 
     // Settings has no session, so route to any open session's location, else the server's default.
@@ -382,6 +468,21 @@ export default Plugin.define({
       const chooseOpenOnly = (checked: boolean) => {
         setOpenOnly(checked)
         void ctx.client.rpc(Speak).setOpenOnly({ openOnly: checked }, anyLocation())
+      }
+      const [announce, setAnnounce] = createSignal(true)
+      onMount(() =>
+        void ctx.client
+          .rpc(Speak)
+          .announceQuestions({}, anyLocation())
+          .then((value) => {
+            const result = value as { announceQuestions: boolean }
+            return setAnnounce(result.announceQuestions)
+          })
+          .catch(() => {}),
+      )
+      const chooseAnnounce = (checked: boolean) => {
+        setAnnounce(checked)
+        void ctx.client.rpc(Speak).setAnnounceQuestions({ announceQuestions: checked }, anyLocation())
       }
       type Interrupt = "both" | "model" | "user" | "never"
       const [interrupt, setInterrupt] = createSignal<Interrupt>()
@@ -532,6 +633,18 @@ export default Plugin.define({
               />
             </ctx.ui.SettingsRow>
             <ctx.ui.SettingsRow
+              id="announce"
+              title={ctx.t("settings.announce")}
+              description={ctx.t("settings.announce.description")}
+            >
+              <ctx.ui.Switch
+                label={ctx.t("settings.announce")}
+                hideLabel
+                checked={announce()}
+                onChange={chooseAnnounce}
+              />
+            </ctx.ui.SettingsRow>
+            <ctx.ui.SettingsRow
               id="reply"
               title={ctx.t("settings.reply")}
               description={ctx.t("settings.reply.description")}
@@ -541,6 +654,18 @@ export default Plugin.define({
                 hideLabel
                 checked={ctx.stores.reply.value.enabled}
                 onChange={(checked) => ctx.stores.reply.set({ enabled: checked })}
+              />
+            </ctx.ui.SettingsRow>
+            <ctx.ui.SettingsRow
+              id="answer"
+              title={ctx.t("settings.answer")}
+              description={ctx.t("settings.answer.description")}
+            >
+              <ctx.ui.Switch
+                label={ctx.t("settings.answer")}
+                hideLabel
+                checked={ctx.stores.answers.value.enabled}
+                onChange={(checked) => ctx.stores.answers.set({ enabled: checked })}
               />
             </ctx.ui.SettingsRow>
           </ctx.ui.SettingsSection>
@@ -562,7 +687,9 @@ export default Plugin.define({
           { id: "speed", title: ctx.t("settings.speed"), keywords: "speech voice speak read aloud rate fast" },
           { id: "selection", title: ctx.t("settings.selection"), keywords: "speech speaker selection select quote" },
           { id: "reply", title: ctx.t("settings.reply"), keywords: "speech speaker reply response copy" },
+          { id: "answer", title: ctx.t("settings.answer"), keywords: "speech speaker question answer option" },
           { id: "openOnly", title: ctx.t("settings.openOnly"), keywords: "speech open sessions background tabs" },
+          { id: "announce", title: ctx.t("settings.announce"), keywords: "speech question background sessions subagent" },
         ]
       },
       render: () => <SpeechSettings />,

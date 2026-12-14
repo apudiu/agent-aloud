@@ -19,3 +19,6 @@ All notable changes to agent-aloud. The format follows
 - Only the session on screen reads automatically.
 - Per-project overrides in a commented `.speak.jsonc`, created with `/speak init`.
 - Settings > Speech page in the OpenCode desktop app.
+- Questions the agent asks are read aloud with their recommended answer, and each answer has a speaker
+  button. Questions in sessions you aren't viewing, and from subagents, are announced as
+  "<session> has a question."

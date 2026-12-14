@@ -3,7 +3,7 @@ import { Rpc } from "@opencode/plugin/rpc"
 
 const state = {
   type: "object",
-  properties: { speaking: { type: "boolean" }, sessionID: { type: "string" } },
+  properties: { speaking: { type: "boolean" }, sessionID: { type: "string" }, key: { type: "string" } },
   required: ["speaking"],
   additionalProperties: false,
 } as const
@@ -14,6 +14,8 @@ export interface SpeakState {
   speaking: boolean
   // The session whose reply is playing; absent for confirmations without one.
   sessionID?: string
+  // The `key` the reading was asked for with, so the speaker button that started it pulses.
+  key?: string
 }
 
 export const Speak = Rpc.define({
@@ -21,11 +23,11 @@ export const Speak = Rpc.define({
   methods: {
     status: { input: empty, output: state },
     stop: { input: empty, output: empty },
-    // Speaks text the user picked, such as a selection in the timeline.
+    // Speaks text the user picked, such as a selection in the timeline. `key` comes back in the state.
     say: {
       input: {
         type: "object",
-        properties: { text: { type: "string" }, sessionID: { type: "string" } },
+        properties: { text: { type: "string" }, sessionID: { type: "string" }, key: { type: "string" } },
         required: ["text"],
         additionalProperties: false,
       },
@@ -121,6 +123,7 @@ export const Speak = Rpc.define({
           voice: { type: "string" },
           selectionButton: { type: "boolean" },
           replyButton: { type: "boolean" },
+          answerButton: { type: "boolean" },
         },
         additionalProperties: false,
       },
@@ -149,6 +152,25 @@ export const Speak = Rpc.define({
         type: "object",
         properties: { openOnly: { type: "boolean" } },
         required: ["openOnly"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
+    // Say "<session> has a question." for questions in sessions that aren't read automatically.
+    announceQuestions: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { announceQuestions: { type: "boolean" } },
+        required: ["announceQuestions"],
+        additionalProperties: false,
+      },
+    },
+    setAnnounceQuestions: {
+      input: {
+        type: "object",
+        properties: { announceQuestions: { type: "boolean" } },
+        required: ["announceQuestions"],
         additionalProperties: false,
       },
       output: empty,

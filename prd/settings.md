@@ -97,3 +97,29 @@ the project's repository.
 | Status | Verified |
 | Source | User, 2026-12-14 |
 | Verification | Inspection: read from the project root; worktrees use their own checkout |
+
+### SET-008 · Answer speaker switch
+
+agent-aloud shall offer "Speaker on question answers" on the Speech settings page, on by default, and the
+project file key `answerButton` to override it.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Same control as the other speaker buttons |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Demonstration: not yet checked on screen |
+
+### SET-009 · Announce switch
+
+agent-aloud shall offer "Announce questions in other sessions" on the Speech settings page, on by
+default, as an app-wide setting, not in the project file.
+
+| Attribute | Value |
+|---|---|
+| Rationale | It's about the user's screen, like SET-005 |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-004 |
+| Verification | Demonstration: not yet checked on screen |

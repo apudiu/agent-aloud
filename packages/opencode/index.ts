@@ -1,5 +1,5 @@
 // Reads replies aloud with Piper in opted-in projects: the final reply's first paragraph, all of it, or
-// every message as it is written (the `mode` setting).
+// every message as it is written (the `mode` setting). Questions the agent asks are read in every mode.
 // Settings and the opted-in project list live in ~/.config/opencode/speak.json;
 // `/speak on|off|again|stop|status|speed <preset>|mode first|full|all|init`, and a Speech page in the
 // desktop app's Settings.
@@ -27,6 +27,8 @@ interface Config {
   finishParagraph: boolean
   // Read automatically only for the session a desktop window is showing (not other tabs, background or API sessions).
   openOnly: boolean
+  // Say "<session> has a question." for questions in sessions that aren't read automatically (READ-017).
+  announceQuestions: boolean
   projects: string[]
 }
 
@@ -49,6 +51,7 @@ const DEFAULTS: Config = {
   interrupt: "both",
   finishParagraph: true,
   openOnly: true,
+  announceQuestions: true,
   projects: [],
 }
 
@@ -76,6 +79,7 @@ function readConfig(): Config {
     if (!MODES.includes(config.mode)) config.mode = DEFAULTS.mode
     if (!INTERRUPTS.includes(config.interrupt)) config.interrupt = DEFAULTS.interrupt
     if (typeof config.finishParagraph !== "boolean") config.finishParagraph = DEFAULTS.finishParagraph
+    if (typeof config.announceQuestions !== "boolean") config.announceQuestions = DEFAULTS.announceQuestions
     return config
   } catch {
     return { ...DEFAULTS }
@@ -98,6 +102,7 @@ export interface ProjectSettings {
   voice?: string
   selectionButton?: boolean
   replyButton?: boolean
+  answerButton?: boolean
 }
 
 // JSONC, so the file can carry comments; trailing commas are allowed too.
@@ -125,13 +130,16 @@ export function readProject(root: string): ProjectSettings {
   if (typeof raw?.voice === "string" && existsSync(voicePath(raw.voice))) settings.voice = raw.voice
   if (typeof raw?.selectionButton === "boolean") settings.selectionButton = raw.selectionButton
   if (typeof raw?.replyButton === "boolean") settings.replyButton = raw.replyButton
+  if (typeof raw?.answerButton === "boolean") settings.answerButton = raw.answerButton
   return settings
 }
 
 // The commented file `/speak init` writes, holding the values in effect so creating it changes nothing.
 // The speaker-button switches live in the desktop app's store, out of the server's sight, so their keys are
 // written commented out rather than guessed.
-function projectTemplate(values: Required<Omit<ProjectSettings, "selectionButton" | "replyButton">>): string {
+function projectTemplate(
+  values: Required<Omit<ProjectSettings, "selectionButton" | "replyButton" | "answerButton">>,
+): string {
   const speeds = [...SPEEDS.keys()].join(", ")
   return `// Read-aloud settings for this project (OpenCode "speak" plugin). Each key overrides the app's
 // Settings > Speech value for this project only; leave a key out to use the app's value.
@@ -158,10 +166,11 @@ function projectTemplate(values: Required<Omit<ProjectSettings, "selectionButton
   // A Piper voice already downloaded to ${readConfig().voicesDir.replace(homedir(), "~")}.
   "voice": ${JSON.stringify(values.voice)},
 
-  // Speaker button next to Quote on a text selection, and next to Copy under each reply.
-  // Uncomment to override the app's switches for this project.
+  // Speaker button next to Quote on a text selection, next to Copy under each reply, and on each
+  // answer of a question. Uncomment to override the app's switches for this project.
   // "selectionButton": true,
   // "replyButton": true,
+  // "answerButton": true,
 }
 `
 }
@@ -204,12 +213,15 @@ const shared: {
   switching?: boolean
   // The session each desktop window shows, with when the window last reported it.
   windows: Map<string, { ids: string[]; at: number }>
+  // Questions answered or dismissed; their readings are skipped if they haven't started (READ-016).
+  closedForms: Set<string>
   state: SpeakState
   seen: Set<string>
   emitters: Set<Emit>
 } = ((globalThis as any).__speakPlugin ??= {})
 shared.queue ??= []
 shared.windows ??= new Map()
+shared.closedForms ??= new Set()
 
 // Windows report every minute; one silent for two is treated as closed (crashed or killed).
 const WINDOW_STALE_MS = 120_000
@@ -248,6 +260,10 @@ interface Reading {
   text: string
   sound: Sound
   sessionID?: string
+  // Names the speaker button that asked for it, so only that button pulses.
+  key?: string
+  // The question this reads, so answering it can stop it.
+  formID?: string
 }
 
 // Each paragraph (line) plays as its own Piper run, so a reading can stop cleanly at a paragraph's end.
@@ -272,33 +288,48 @@ function stop() {
 const busy = () => shared.current !== undefined || shared.gap !== undefined
 
 // Cuts off whatever is playing, at once.
-function say(text: string, sound: Sound, sessionID?: string) {
+function say(reading: Reading) {
   stop()
-  begin({ text, sound, sessionID })
+  begin(reading)
 }
 
 // Plays after whatever is playing.
-function enqueue(text: string, sound: Sound, sessionID?: string) {
-  if (busy()) shared.queue.push({ text, sound, sessionID })
-  else begin({ text, sound, sessionID })
+function enqueue(reading: Reading) {
+  if (busy()) shared.queue.push(reading)
+  else begin(reading)
 }
 
 // A new model message taking over: the current reading ends after its paragraph (`finish`) or at once,
 // then SWITCH_GAP_MS of silence, then the new message. Messages arriving meanwhile wait in line after it.
-function cutIn(text: string, sound: Sound, sessionID: string | undefined, finish: boolean) {
-  if (!busy()) return begin({ text, sound, sessionID })
-  shared.queue.push({ text, sound, sessionID })
+function cutIn(reading: Reading, finish: boolean) {
+  if (!busy()) return begin(reading)
+  shared.queue.push(reading)
   if (shared.switching || !shared.current) return
   shared.switching = true
   shared.current.paragraphs = shared.current.paragraphs.slice(0, shared.current.index + 1)
   if (!finish) for (const child of shared.player ?? []) child.kill()
 }
 
+// A question was answered or dismissed: drop its reading, waiting or playing; the rest plays on (READ-016).
+function closeForm(formID: string) {
+  if (shared.closedForms.size > 200) shared.closedForms.clear()
+  shared.closedForms.add(formID)
+  shared.queue = shared.queue.filter((reading) => reading.formID !== formID)
+  const current = shared.current
+  if (current?.formID !== formID) return
+  current.paragraphs = current.paragraphs.slice(0, current.index + 1)
+  // The player's exit then moves on to the next reading.
+  for (const child of shared.player ?? []) child.kill()
+}
+
 function begin(reading: Reading): void {
   const paragraphs = reading.text.split("\n").filter((line) => line.trim())
-  if (!paragraphs.length) return next()
+  if (!paragraphs.length || (reading.formID && shared.closedForms.has(reading.formID))) return next()
   shared.current = { ...reading, paragraphs, index: 0 }
-  setState(reading.sessionID ? { speaking: true, sessionID: reading.sessionID } : { speaking: true })
+  const state: SpeakState = { speaking: true }
+  if (reading.sessionID) state.sessionID = reading.sessionID
+  if (reading.key) state.key = reading.key
+  setState(state)
   playParagraph()
 }
 
@@ -391,6 +422,30 @@ export function wholeReply(markdown: string): string {
     .join("\n")
 }
 
+// The question tool's mark on the answer it recommends, at the end of the label.
+const RECOMMENDED = /\s*\(recommended\)\s*$/i
+
+// What to read when the agent asks a question (READ-015): the first question, then its recommended
+// answer if one is marked. The question tool's form (OpenCode 2.5.1) has one field per question, the
+// question in `description`, its short header in `title`, and the answers in `options`.
+export function questionText(form: any): string | undefined {
+  if (form?.metadata?.kind !== "question") return undefined
+  const field = form.fields?.[0]
+  const question = wholeReply(String(field?.description ?? "")) || wholeReply(String(field?.title ?? ""))
+  if (!question) return undefined
+  const options: any[] = Array.isArray(field.options) ? field.options : []
+  const marked = options.find((option) => RECOMMENDED.test(String(option?.label ?? "")))
+  const label = marked ? speakable(String(marked.label).replace(RECOMMENDED, "")) : ""
+  if (!label) return question
+  return `${question}\nRecommended: ${/[.!?]$/.test(label) ? label : `${label}.`}`
+}
+
+// Said for a question in a session that isn't read automatically, or in a subagent (READ-017, READ-018).
+export function announcement(title: unknown): string {
+  const name = typeof title === "string" ? speakable(title).replace(/[.!?:;,]+$/, "") : ""
+  return name ? `${name} has a question.` : "A session has a question."
+}
+
 function speakable(block: string): string {
   return block
     .replace(/<[^>]+>/g, "")
@@ -442,6 +497,7 @@ export default {
         interrupt: file.interrupt ?? config.interrupt,
         finishParagraph: file.finishParagraph ?? config.finishParagraph,
         openOnly: config.openOnly,
+        announceQuestions: config.announceQuestions,
         sound: { voice: file.voice ?? config.voice, speed: file.speed ?? config.speed } as Sound,
       }
     }
@@ -451,12 +507,22 @@ export default {
 
     // Every instance sees every session's events, and events carry no location: only the
     // instance for the session's own project handles it, and only for top-level sessions.
-    const ownsSession = async (sessionID: string) => {
+    const getSession = async (sessionID: string): Promise<any> => {
       const response = await ctx.session.get({ sessionID })
-      const session = response?.data ?? response
-      if (!session || session.parentID) return false
+      return response?.data ?? response
+    }
+    const owns = (session: any) => {
       if (session.projectID && ctx.location.project?.id) return session.projectID === ctx.location.project.id
       return session.location?.directory === ctx.location.directory
+    }
+    const ownsSession = async (sessionID: string) => {
+      const session = await getSession(sessionID)
+      return !!session && !session.parentID && owns(session)
+    }
+    // The top-level session above a subagent's (the session itself if it has none).
+    const topOf = async (session: any) => {
+      for (let depth = 0; session?.parentID && depth < 10; depth++) session = await getSession(session.parentID)
+      return session && !session.parentID ? session : undefined
     }
 
     await ctx.command.transform((editor: any) => {
@@ -467,7 +533,7 @@ export default {
           const arg = String(prompt?.text ?? "").trim().toLowerCase()
           const config = readConfig()
           const now = effective()
-          const speak = (text: string) => say(text, effective().sound)
+          const speak = (text: string) => say({ text, sound: effective().sound })
           if (arg === "init") {
             const path = join(root, PROJECT_FILE)
             if (existsSync(path)) {
@@ -498,7 +564,7 @@ export default {
             // On request, so it works in projects that are not opted in.
             const messages = await ctx.session.context({ sessionID })
             const text = wholeReply(lastReplyText(messages?.data ?? messages))
-            say(text || "There is no reply to read yet.", now.sound, sessionID)
+            say({ text: text || "There is no reply to read yet.", sound: now.sound, sessionID })
           } else if (arg === "on" || arg === "off") {
             const on = arg === "on"
             config.projects = config.projects.filter((p) => p !== project)
@@ -523,13 +589,13 @@ export default {
         return {}
       },
       say: async (input: unknown) => {
-        const { text, sessionID } = input as { text: string; sessionID?: string }
+        const { text, sessionID, key } = input as { text: string; sessionID?: string; key?: string }
         // Rendered text, not Markdown: keep one line per paragraph for Piper, drop the rest of the whitespace.
         const lines = text
           .split(/\n\s*\n|\n/)
           .map((line) => line.replace(/\s+/g, " ").trim())
           .filter(Boolean)
-        if (lines.length) say(lines.join("\n"), effective().sound, sessionID)
+        if (lines.length) say({ text: lines.join("\n"), sound: effective().sound, sessionID, key })
         return {}
       },
       project: async () => readProject(root),
@@ -547,6 +613,12 @@ export default {
       openOnly: async () => ({ openOnly: readConfig().openOnly }),
       setOpenOnly: async (input: unknown) => {
         writeConfig({ ...readConfig(), openOnly: (input as { openOnly: boolean }).openOnly === true })
+        return {}
+      },
+      announceQuestions: async () => ({ announceQuestions: readConfig().announceQuestions }),
+      setAnnounceQuestions: async (input: unknown) => {
+        const announceQuestions = (input as { announceQuestions: boolean }).announceQuestions === true
+        writeConfig({ ...readConfig(), announceQuestions })
         return {}
       },
       finishParagraph: async () => ({ finishParagraph: readConfig().finishParagraph }),
@@ -571,16 +643,48 @@ export default {
     const controller = new AbortController()
     void (async () => {
       const events = ctx.event.subscribe({
-        types: ["session.execution.started", "session.execution.succeeded", "session.text.ended"],
+        types: [
+          "session.execution.started",
+          "session.execution.succeeded",
+          "session.text.ended",
+          "form.created",
+          "form.replied",
+          "form.cancelled",
+        ],
         signal: controller.signal,
       })
       // Handled one at a time, so live messages queue in the order they were written.
       for await (const event of events) {
         try {
-          const { enabled, mode, interrupt, finishParagraph, openOnly, sound } = effective()
+          // Form IDs are unique, so any instance may drop the reading, even with reading since turned off.
+          if (event.type === "form.replied" || event.type === "form.cancelled") {
+            closeForm(event.data.id)
+            continue
+          }
+          const { enabled, mode, interrupt, finishParagraph, openOnly, announceQuestions, sound } = effective()
           const byModel = interrupt === "both" || interrupt === "model"
           const byUser = interrupt === "both" || interrupt === "user"
           if (!enabled) continue
+          const read = (reading: Reading) => (byModel ? cutIn(reading, finishParagraph) : enqueue(reading))
+          if (event.type === "form.created") {
+            const form = event.data.form
+            const question = questionText(form)
+            if (!question || shared.closedForms.has(form.id)) continue
+            const session = await getSession(form.sessionID)
+            const top = session && (await topOf(session))
+            if (!top || !owns(top) || shared.seen.has(event.id)) continue
+            shared.seen.add(event.id)
+            if (shared.seen.size > 500) shared.seen.clear()
+            // Answered while the sessions were being looked up: don't cut into the current reading for it.
+            if (shared.closedForms.has(form.id)) continue
+            // Read in every mode, as a new model message (READ-015); a subagent's question, or one in a
+            // session that isn't read automatically, is only announced, after the current reading (READ-017, READ-018).
+            if (!session.parentID && (!openOnly || openInApp(top.id)))
+              read({ text: question, sound, sessionID: top.id, formID: form.id })
+            else if (announceQuestions)
+              enqueue({ text: announcement(top.title), sound, sessionID: top.id, formID: form.id })
+            continue
+          }
           if (event.type === "session.text.ended" && mode !== "all") continue
           if (event.type === "session.execution.succeeded" && mode === "all") continue
           const { sessionID } = event.data
@@ -597,13 +701,13 @@ export default {
           if (event.type === "session.text.ended") {
             // Each text part as it finishes: in-between messages and, last, the final reply in full.
             const text = wholeReply(event.data.text)
-            if (text) byModel ? cutIn(text, sound, sessionID, finishParagraph) : enqueue(text, sound, sessionID)
+            if (text) read({ text, sound, sessionID })
             continue
           }
           const messages = await ctx.session.context({ sessionID })
           const reply = lastReplyText(messages?.data ?? messages)
           const text = mode === "full" ? wholeReply(reply) : firstParagraph(reply)
-          if (text) byModel ? cutIn(text, sound, sessionID, finishParagraph) : enqueue(text, sound, sessionID)
+          if (text) read({ text, sound, sessionID })
         } catch (err) {
           console.error(`[speak] ${(err as Error).message}`)
         }
@@ -612,11 +716,11 @@ export default {
       if (!controller.signal.aborted) console.error(`[speak] event stream ended: ${err.message}`)
     })
 
+    // Playback lives in the shared state, not this instance, so a reload doesn't cut a reading off (READ-019).
     return () => {
       controller.abort()
       shared.emitters.delete(emit)
       void rpc.dispose()
-      stop()
     }
   },
 }
