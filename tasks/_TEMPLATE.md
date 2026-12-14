@@ -2,7 +2,7 @@
 Per-task handoff file. Copy to tasks/T-NNN-<slug>.md (take the next free ID from
 `bun tools/agent-hooks/taskcheck.ts`). A fresh agent on another machine must be able to resume from this
 file alone. Keep it under 300 lines. When the task ships: add its entry under "Unreleased" in
-CHANGELOG.md, move durable gotchas to memory/ and decisions to docs/decisions/, then delete this file
+CHANGELOG.md if users notice the change, move durable gotchas to memory/ and decisions to docs/decisions/, then delete this file
 and its dashboard row.
 -->
 

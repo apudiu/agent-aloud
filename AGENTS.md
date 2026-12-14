@@ -50,6 +50,12 @@ planned (`prd/hosts.md`). Users install it, so it ships as versioned releases.
   (`.claude/settings.local.json`, `.env`); task owners are GitHub handles. Check `git diff --cached`
   before every commit.
 
+## Branches
+
+- Develop on `dev` (the default branch; contributors' pull requests target it); never commit to `main`.
+  Check `git branch --show-current` before committing.
+- `dev` reaches `main` only by a pull request at a release, then the tag (`docs/releasing.md`).
+
 ## Task flow
 
 1. Plan, written to the task file.
@@ -68,8 +74,8 @@ planned (`prd/hosts.md`). Users install it, so it ships as versioned releases.
   prints. Status words: `planned | in progress | blocked | in review | deferred`.
 - Session start: read `tasks/progress.md`, `MEMORY.md`, then the relevant task file in full.
 - Keep Current state and the checklist accurate; bump `Updated` and the dashboard date.
-- Ship: add an entry under Unreleased in `CHANGELOG.md`, move durable facts to `memory/` and decisions to
-  `docs/decisions/`, then delete the task file and its row.
+- Ship: add an entry under Unreleased in `CHANGELOG.md` for user-facing changes, move durable facts to
+  `memory/` and decisions to `docs/decisions/`, then delete the task file and its row.
 
 ## Knowledge
 

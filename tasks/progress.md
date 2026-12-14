@@ -11,14 +11,15 @@ Replace-only snapshot, at most 8 bullets.
 
 - OpenCode plugin (`packages/opencode`) works on the author's machine: auto reading in 3 modes, speaker
   buttons, speed presets 1–4x, interrupt + finish-paragraph settings, `.speak.jsonc` overrides.
-- First commit pushed to GitHub (main); no release yet (first will be v0.5.0).
+- On GitHub (main); no release yet (first will be v0.5.0). CI (`check`) must pass and a review is
+  required to merge to main; the maintainer can bypass (docs/ci.md).
 - Next host ports: Claude Code, then Codex (`prd/hosts.md`).
 
 ## Active tasks
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-002 | CI checks and merge protection | in progress | @apudiu | [T-002-ci-and-merge-protection.md](./T-002-ci-and-merge-protection.md) |
+| T-003 | dev branch model | in progress | @apudiu | [T-003-dev-branch-model.md](./T-003-dev-branch-model.md) |
 
 ## Planned (backlog, ordered)
 

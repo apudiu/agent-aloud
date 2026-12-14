@@ -1,10 +1,10 @@
-# Required check for merging to main (docs/ci.md). Actions are pinned by commit SHA.
+# Required check for merging to main; also runs on dev (docs/ci.md). Actions are pinned by commit SHA.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
