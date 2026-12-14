@@ -1,0 +1,15 @@
+# Memory
+
+Durable, non-obvious facts about this repo, its hosts and its tools, worth recalling cold on a fresh
+machine. One fact per file under `memory/`. Not task state (`tasks/`), product rules (`prd/`) or
+decisions (`docs/decisions/`). Rules: `AGENTS.md` → Knowledge.
+
+## Index
+
+- [Events carry no location](memory/opencode-events-carry-no-location.md): one plugin instance per location, every instance sees every event; filter by projectID.
+- [RPC location query](memory/opencode-rpc-location-query.md): RPC without a location runs in the server's default location; pass `location[directory]`.
+- [Session events for reading](memory/opencode-session-events-for-reading.md): execution.started/succeeded and text.ended drive reading; API commands add no history.
+- [Desktop loads GUI from config only](memory/opencode-desktop-loads-gui-from-config-only.md): list the plugin in opencode.jsonc, keep it out of plugins/.
+- [Copy and Quote markup](memory/opencode-copy-quote-markup.md): injected speakers rely on app markup (2.5.1); act on pointerdown.
+- [pw-play needs --raw](memory/pw-play-needs-raw.md): without it pw-play hangs and ignores SIGTERM.
+- [Piper length-scale isn't 1/speed](memory/piper-length-scale-not-inverse-speed.md): measured speed table; ffmpeg atempo above 2x.

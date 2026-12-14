@@ -1,0 +1,11 @@
+{
+  "name": "agent-aloud",
+  "version": "0.5.0",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "bun@1.4.5",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "bun run --filter '*' build"
+  }
+}

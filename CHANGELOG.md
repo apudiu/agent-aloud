@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to agent-aloud. The format follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release steps: `docs/releasing.md`.
+
+## [Unreleased]
+
+### Added
+
+- OpenCode plugin (`packages/opencode`): reads replies aloud with a local Piper voice.
+- Automatic reading per project, in three modes: first paragraph, full final reply, every message as
+  it's written.
+- Speaker buttons in the session header, next to Copy under each reply, and next to Quote on a text
+  selection; palette commands to read the last reply or the selection.
+- Speed presets from 1x to 4x.
+- Choice of what stops a reading (a new message, your prompt, both or never), and whether a new message
+  waits for the current paragraph.
+- Only the session on screen reads automatically.
+- Per-project overrides in a commented `.speak.jsonc`, created with `/speak init`.
+- Settings > Speech page in the OpenCode desktop app.

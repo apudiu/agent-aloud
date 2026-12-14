@@ -1,0 +1,206 @@
+// Shared checks behind the agent hooks: task lint, PRD ID registry, session brief, task nudge and stop
+// reminder. Used by the Claude Code hook scripts here and the OpenCode plugin in .opencode/plugins/.
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join, relative } from "node:path"
+
+export const ROOT = join(import.meta.dir, "..", "..")
+
+const STATUSES = ["planned", "in progress", "blocked", "in review", "deferred"]
+const DASHBOARD_CAP = 80
+const TASK_CAP = 300
+const NOW_CAP = 8
+const STALE_DAYS = 7
+
+const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "")
+const lines = (text: string) => text.split("\n")
+export const today = () => new Date().toLocaleDateString("en-CA")
+
+function git(args: string[]): string {
+  const out = Bun.spawnSync(["git", ...args], { cwd: ROOT, stdout: "pipe", stderr: "ignore" })
+  return out.exitCode === 0 ? out.stdout.toString() : ""
+}
+
+interface TaskFile {
+  id: string
+  file: string
+  status: string
+  updated: string
+  lineCount: number
+}
+
+function taskFiles(dir = join(ROOT, "tasks")): TaskFile[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((name) => /^T-\d{3}-.+\.md$/.test(name))
+    .map((file) => {
+      const text = read(join(dir, file))
+      return {
+        id: file.slice(0, 5),
+        file,
+        status: text.match(/^Status:\s*(.+?)\s*$/m)?.[1] ?? "",
+        updated: text.match(/Updated:\s*(\d{4}-\d{2}-\d{2})/)?.[1] ?? "",
+        lineCount: lines(text).length,
+      }
+    })
+}
+
+export const inProgressTasks = () => taskFiles().filter((task) => task.status === "in progress")
+
+// Highest T-NNN anywhere it can appear (task files in every worktree, the changelog, git history) + 1,
+// so a shipped and deleted task's ID is never handed out again.
+export function nextTaskId(): string {
+  const seen = new Set<number>()
+  const add = (text: string) => {
+    for (const match of text.matchAll(/\bT-(\d{3})\b/g)) seen.add(Number(match[1]))
+  }
+  const worktrees = git(["worktree", "list", "--porcelain"])
+    .split("\n")
+    .filter((line) => line.startsWith("worktree "))
+    .map((line) => line.slice(9))
+  for (const tree of worktrees.length ? worktrees : [ROOT]) {
+    const dir = join(tree, "tasks")
+    if (existsSync(dir)) for (const name of readdirSync(dir)) add(name)
+  }
+  add(read(join(ROOT, "tasks", "progress.md")))
+  add(read(join(ROOT, "CHANGELOG.md")))
+  add(git(["log", "--all", "--format=%s%n%b"]))
+  const max = Math.max(0, ...seen)
+  return `T-${String(max + 1).padStart(3, "0")}`
+}
+
+// Warn-only consistency checks for tasks/.
+export function taskWarnings(): string[] {
+  const warnings: string[] = []
+  const dashboardPath = join(ROOT, "tasks", "progress.md")
+  const dashboard = read(dashboardPath)
+  const files = taskFiles()
+  const rows = [...dashboard.matchAll(/^\|\s*(T-\d{3})\s*\|/gm)].map((match) => match[1]!)
+
+  if (!dashboard) return ["tasks/progress.md is missing"]
+  if (lines(dashboard).length > DASHBOARD_CAP)
+    warnings.push(`tasks/progress.md has ${lines(dashboard).length} lines (cap ~${DASHBOARD_CAP}): prune it`)
+  const now = dashboard.split(/^## Now\s*$/m)[1]?.split(/^## /m)[0] ?? ""
+  const nowBullets = lines(now).filter((line) => line.startsWith("- ")).length
+  if (nowBullets > NOW_CAP) warnings.push(`Now has ${nowBullets} bullets (cap ${NOW_CAP}): replace, don't append`)
+
+  const ids = new Map<string, string[]>()
+  for (const task of files) ids.set(task.id, [...(ids.get(task.id) ?? []), task.file])
+  for (const [id, names] of ids) if (names.length > 1) warnings.push(`${id} is used by ${names.join(", ")}`)
+
+  for (const task of files) {
+    if (!STATUSES.includes(task.status))
+      warnings.push(`${task.file}: status "${task.status}" is not one of ${STATUSES.join(" | ")}`)
+    if (!rows.includes(task.id)) warnings.push(`${task.file} has no dashboard row`)
+    if (task.lineCount > TASK_CAP) warnings.push(`${task.file} has ${task.lineCount} lines (cap ${TASK_CAP})`)
+    if (task.status === "in progress" && task.updated) {
+      const age = (Date.parse(today()) - Date.parse(task.updated)) / 86_400_000
+      if (age > STALE_DAYS) warnings.push(`${task.file} is in progress but not updated for ${Math.round(age)} days`)
+    }
+  }
+  for (const id of rows) if (!ids.has(id)) warnings.push(`dashboard row ${id} has no task file`)
+  for (const match of dashboard.matchAll(/\]\(\.\/([^)]+)\)/g))
+    if (!existsSync(join(ROOT, "tasks", match[1]!))) warnings.push(`dashboard links to missing ${match[1]}`)
+  return warnings
+}
+
+// PRD ID registry checks (errors): IDs are never reused, so every number up to the registry's highest
+// must still exist (retired ones as tombstones), and nothing may exceed it.
+export function prdErrors(): string[] {
+  const errors: string[] = []
+  const readme = read(join(ROOT, "prd", "README.md"))
+  if (!readme) return []
+  const registry = [...readme.matchAll(/^\|\s*\[([^\]]+\.md)\]\([^)]*\)\s*\|\s*([A-Z]{2,5})\s*\|.*\|\s*([A-Z]{2,5})-(\d{3})\s*\|\s*$/gm)]
+  const prefixes = new Set<string>()
+  for (const [, file, prefix, highestPrefix, highest] of registry) {
+    prefixes.add(prefix!)
+    if (highestPrefix !== prefix) errors.push(`prd/README.md: ${prefix} row lists ${highestPrefix}-${highest}`)
+    const text = read(join(ROOT, "prd", file!))
+    if (!text) {
+      errors.push(`prd/${file} is listed in the registry but missing`)
+      continue
+    }
+    const found = [...text.matchAll(/^### ([A-Z]{2,5})-(\d+) · /gm)]
+    const numbers = new Map<number, number>()
+    for (const [, p, n] of found) {
+      if (p !== prefix) {
+        errors.push(`prd/${file}: ${p}-${n} doesn't use this file's prefix ${prefix}`)
+        continue
+      }
+      if (n!.length !== 3) errors.push(`prd/${file}: ${p}-${n} is not zero-padded to 3 digits`)
+      numbers.set(Number(n), (numbers.get(Number(n)) ?? 0) + 1)
+    }
+    const max = Number(highest)
+    for (const [n, count] of numbers) {
+      if (count > 1) errors.push(`prd/${file}: ${prefix}-${String(n).padStart(3, "0")} appears ${count} times`)
+      if (n > max) errors.push(`prd/${file}: ${prefix}-${String(n).padStart(3, "0")} is above the registry's ${prefix}-${highest}; update prd/README.md`)
+    }
+    for (let n = 1; n <= max; n++)
+      if (!numbers.has(n))
+        errors.push(`prd/${file}: ${prefix}-${String(n).padStart(3, "0")} is missing; retired requirements stay as tombstones`)
+  }
+  for (const name of readdirSync(join(ROOT, "prd")).filter((f) => f.endsWith(".md") && !f.startsWith("_") && f !== "README.md")) {
+    const text = read(join(ROOT, "prd", name))
+    for (const [, p] of text.matchAll(/^### ([A-Z]{2,5})-\d+ · /gm))
+      if (!prefixes.has(p!)) errors.push(`prd/${name}: prefix ${p} is not in the registry`)
+  }
+  return errors
+}
+
+// Implementation code needs an in-progress task (AGENTS.md → Never); docs, prd/, ADRs, memory and tasks don't.
+export function isImplementationPath(path: string): boolean {
+  const rel = relative(ROOT, path.startsWith("/") ? path : join(ROOT, path))
+  if (rel.startsWith("..")) return false
+  return /^(packages|tools)\//.test(rel) && !rel.endsWith(".md")
+}
+
+export function taskNudge(path: string): string | undefined {
+  if (!isImplementationPath(path) || inProgressTasks().length) return undefined
+  return (
+    `agent-aloud: editing ${relative(ROOT, path)} with no task file in progress. Create ` +
+    `tasks/${nextTaskId()}-<slug>.md from tasks/_TEMPLATE.md with Status: in progress and a dashboard row first (AGENTS.md).`
+  )
+}
+
+// Implementation files changed (uncommitted) but no in-progress task file updated today.
+export function stopReminder(): string | undefined {
+  const changed = git(["status", "--porcelain", "--untracked-files=all"])
+    .split("\n")
+    .map((line) => line.slice(3).trim())
+    .filter((path) => path && isImplementationPath(path))
+  if (!changed.length) return undefined
+  if (inProgressTasks().some((task) => task.updated === today())) return undefined
+  return (
+    `agent-aloud: implementation files changed (${changed.slice(0, 3).join(", ")}${changed.length > 3 ? ", …" : ""}) ` +
+    `but no in-progress task file has Updated: ${today()}. Update its Current state and checklist so another machine can resume.`
+  )
+}
+
+// What a new session needs first: the dashboard's Now and active tasks, memory titles, lint results.
+export function sessionBrief(): string {
+  const dashboard = read(join(ROOT, "tasks", "progress.md"))
+  const section = (name: string) => dashboard.split(new RegExp(`^## ${name}\\s*$`, "m"))[1]?.split(/^## /m)[0]?.trim() ?? ""
+  const memory = lines(read(join(ROOT, "MEMORY.md")))
+    .filter((line) => line.startsWith("- ["))
+    .map((line) => `  ${line.match(/^- \[([^\]]+)\]/)?.[1]}`)
+  const warnings = [...taskWarnings(), ...prdErrors()]
+  return [
+    "# agent-aloud session brief",
+    "Read tasks/progress.md, MEMORY.md and the relevant task file in full before working (AGENTS.md).",
+    "",
+    "## Now",
+    section("Now")
+      .split("\n")
+      .filter((line) => line.startsWith("- ") || line.startsWith("  "))
+      .join("\n") || "(empty)",
+    "",
+    "## Active tasks",
+    section("Active tasks").split("\n").filter((line) => /^\|\s*T-\d{3}/.test(line)).join("\n") || "(none)",
+    "",
+    "## Memory",
+    memory.join("\n") || "(none)",
+    "",
+    warnings.length ? `## Lint\n${warnings.map((w) => `- ${w}`).join("\n")}` : "Lint: clean.",
+    `Next free task ID: ${nextTaskId()}`,
+  ].join("\n")
+}
+

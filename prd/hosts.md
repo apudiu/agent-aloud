@@ -1,0 +1,81 @@
+# PRD · Hosts and platforms
+
+Which agent tools and platforms agent-aloud supports.
+
+Related: docs/decisions/0001, 0002
+
+## Requirements
+
+### HOST-001 · OpenCode
+
+agent-aloud shall support OpenCode V2 (2.5.1 or later): automatic reading and `/speak` in the desktop
+app and the terminal UI, and the buttons and Settings page in the desktop app.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The tool the author uses today |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 |
+| Verification | Demonstration: in daily use in the desktop app; terminal UI not yet tried |
+
+### HOST-002 · Claude Code
+
+agent-aloud shall support Claude Code.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Planned port; the project is meant for more than one agent tool |
+| Priority | Should |
+| Status | Approved |
+| Source | User, 2026-12-14 |
+| Verification | Demonstration: to be defined when the port is planned |
+
+### HOST-003 · Codex
+
+agent-aloud shall support Codex.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Planned port; the project is meant for more than one agent tool |
+| Priority | Should |
+| Status | Approved |
+| Source | User, 2026-12-14 |
+| Verification | Demonstration: to be defined when the port is planned |
+
+### HOST-004 · Not tied to one host
+
+agent-aloud's name and packaging shall not be tied to any one agent tool.
+
+| Attribute | Value |
+|---|---|
+| Rationale | More hosts are planned |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 |
+| Verification | Inspection: repo name and layout (`packages/<host>`) |
+
+### HOST-005 · Platform
+
+agent-aloud shall run on Linux with PipeWire, needing Python 3 for Piper and `ffmpeg` only for speeds
+above 2x.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The author's platform; other platforms need another audio player |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 |
+| Verification | Demonstration: Ubuntu 26.04 with PipeWire 1.6.2 |
+
+### HOST-006 · Open source
+
+agent-aloud shall be public on GitHub under the MIT license.
+
+| Attribute | Value |
+|---|---|
+| Rationale | For anyone to use |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-14 |
+| Verification | Inspection: LICENSE and a public repository with the code pushed |
