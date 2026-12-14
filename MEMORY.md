@@ -4,6 +4,9 @@ Durable, non-obvious facts about this repo, its hosts and its tools, worth recal
 machine. One fact per file under `memory/`. Not task state (`tasks/`), product rules (`prd/`) or
 decisions (`docs/decisions/`). Rules: `AGENTS.md` → Knowledge.
 
+Format: `memory/<slug>.md` with frontmatter `name`, `description`, `metadata.type` (`project` |
+`reference`); link others with `[[slug]]`; add a one-line entry below.
+
 ## Index
 
 - [Events carry no location](memory/opencode-events-carry-no-location.md): one plugin instance per location, every instance sees every event; filter by projectID.

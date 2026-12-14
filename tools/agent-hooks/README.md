@@ -5,13 +5,17 @@ hooks are thin wrappers. Every hook is warn-only and never blocks.
 
 | Hook | Claude Code (`.claude/settings.json`) | OpenCode (`.opencode/plugins/agent-hooks.ts`) |
 |---|---|---|
-| Session brief: dashboard Now + active tasks, memory titles, lint, next free ID | `SessionStart` → `claude-session-brief.ts` | `prompt` hook → instruction entry `agent-hooks.brief`, refreshed each prompt |
+| Session brief: dashboard Now + active tasks, memory titles, lint; replaces reading `tasks/progress.md` and `MEMORY.md` | `SessionStart` → `claude-session-brief.ts` | `prompt` hook → instruction entry `agent-hooks.brief`, refreshed each prompt |
 | Task nudge: code edited with no task in progress | `PreToolUse` (Write, Edit, MultiEdit) → `claude-task-nudge.ts` | `execute.after` on `edit`/`write` → appended to the tool result |
 | Stop reminder: code changed, no in-progress task updated today | `Stop` → `claude-stop-reminder.ts` | `session.execution.succeeded` → instruction entry `agent-hooks.stop-reminder`, seen next turn |
 
-`taskcheck.ts` is the lint, run by hand or through the brief: task findings are warnings; PRD ID
-registry findings (duplicates, gaps, IDs above `prd/README.md`'s registry, unknown prefixes) are errors
-and exit 1.
+`stagedcheck.ts` scans the lines a staged diff adds for home paths, emails, session IDs, tokens, AI
+trailers and staged local settings files (exit 1 on a finding), so the full diff needn't be read before
+a commit.
+
+`taskcheck.ts` is the lint and prints the next free task ID; run it by hand or read its results in the
+brief. Task findings are warnings; PRD ID registry findings (duplicates, gaps, IDs above
+`prd/README.md`'s registry, unknown prefixes) are errors and exit 1.
 
 ID discipline (`AGENTS.md` → Tasks):
 

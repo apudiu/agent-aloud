@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { isImplementationPath, mixedTaskWarning, prdErrors, ROOT, taskWarnings } from "./lib.ts"
+import { isImplementationPath, mixedTaskWarning, prdErrors, ROOT, stagedFindings, taskWarnings } from "./lib.ts"
 
 const dirs: string[] = []
 const repo = (files: Record<string, string>) => {
@@ -120,6 +120,36 @@ describe("uncommitted requirements from several tasks", () => {
   test("a task a changed line already cited doesn't count", () => {
     const diff = "-| Source | User, 2026-12-14, T-001 |\n+| Source | User, 2026-12-14, T-001; more, T-004 |"
     expect(mixedTaskWarning(diff)).toBeUndefined()
+  })
+})
+
+describe("staged scan", () => {
+  const diff = (lines: string[]) => `+++ b/doc.md\n@@ -3,0 +4,${lines.length} @@\n${lines.join("\n")}\n`
+
+  test("flags leaks on added lines with their line numbers", () => {
+    // Built from pieces so this file doesn't trip the scan itself.
+    const home = ["", "home", "alice", "notes"].join("/")
+    const mail = ["bob", "example.com"].join("@")
+    const session = ["ses", "abcdefghijklmnop"].join("_")
+    const added = [`+see ${home}`, `+mail ${mail}`, `+id ${session}`, "+Co-Authored-By: Bot"]
+    expect(stagedFindings(diff(added), ["doc.md"])).toEqual([
+      "doc.md:4: home path",
+      "doc.md:5: email",
+      "doc.md:6: session ID",
+      "doc.md:7: AI trailer",
+    ])
+  })
+
+  test("ignores removed lines, ~ paths and rules that only name trailers", () => {
+    const lines = [`-was ${["", "home", "alice"].join("/")}`, "+use ~/.config instead", '+no `Co-Authored-By` lines, no "Generated with" lines']
+    expect(stagedFindings(diff(lines), ["doc.md"])).toEqual([])
+  })
+
+  test("flags staged local settings files", () => {
+    expect(stagedFindings("", [".env", ".claude/settings.local.json", "src/env.ts"])).toEqual([
+      ".env: local settings file staged",
+      ".claude/settings.local.json: local settings file staged",
+    ])
   })
 })
 

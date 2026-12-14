@@ -130,6 +130,39 @@ export const uncommittedWarnings = (): string[] => {
   return warning ? [warning] : []
 }
 
+// What must never be committed to this public repo (AGENTS.md → Never), checked on the lines a staged
+// diff adds so an agent needn't read the whole diff. `paths` are the staged file names.
+const LEAKS: [string, RegExp][] = [
+  ["home path", /(?:\/home|\/Users)\/[A-Za-z0-9._-]+/],
+  ["email", /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i],
+  ["session ID", /\bses_[A-Za-z0-9]{12,}\b/],
+  ["token", /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abprs]-[\w-]{10,})/],
+  // A real trailer or footer starts its line; rules that merely name them don't.
+  ["AI trailer", /^\+\s*(?:co-authored-by:\s*\S|(?:🤖\s*)?generated with\b)/i],
+]
+const LOCAL_FILES = /(^|\/)(\.env(\..*)?|settings\.local\.json)$/
+
+export function stagedFindings(diff: string, paths: string[]): string[] {
+  const findings = paths.filter((path) => LOCAL_FILES.test(path)).map((path) => `${path}: local settings file staged`)
+  let file = ""
+  let line = 0
+  for (const text of diff.split("\n")) {
+    if (text.startsWith("+++ ")) file = text.replace(/^\+\+\+ (b\/)?/, "")
+    else if (text.startsWith("@@")) line = Number(text.match(/\+(\d+)/)?.[1] ?? 0)
+    else if (text.startsWith("+")) {
+      for (const [kind, pattern] of LEAKS) if (pattern.test(text)) findings.push(`${file}:${line}: ${kind}`)
+      line++
+    }
+  }
+  return findings
+}
+
+export const stagedCheck = () =>
+  stagedFindings(
+    git(["diff", "--cached", "-U0", "--no-color"]),
+    git(["diff", "--cached", "--name-only"]).split("\n").filter(Boolean),
+  )
+
 // PRD ID registry checks (errors): IDs are never reused, so every number up to the registry's highest
 // must still exist (retired ones as tombstones), and nothing may exceed it.
 export function prdErrors(root = ROOT): string[] {
@@ -212,7 +245,7 @@ export function sessionBrief(): string {
   const warnings = [...taskWarnings(), ...uncommittedWarnings(), ...prdErrors()]
   return [
     "# agent-aloud session brief",
-    "Read tasks/progress.md, MEMORY.md and the relevant task file in full before working (AGENTS.md).",
+    "Covers tasks/progress.md and MEMORY.md; read the relevant task file in full, memory files as needed.",
     "",
     "## Now",
     section("Now")
@@ -226,8 +259,9 @@ export function sessionBrief(): string {
     "## Memory",
     memory.join("\n") || "(none)",
     "",
+    // No next free task ID: it changes with every task, and each change re-sends the whole brief; the
+    // task nudge and taskcheck print it when a task is being created.
     warnings.length ? `## Lint\n${warnings.map((w) => `- ${w}`).join("\n")}` : "Lint: clean.",
-    `Next free task ID: ${nextTaskId()}`,
   ].join("\n")
 }
 
