@@ -23,7 +23,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-008 | Lower per-request and per-commit token use | in review | @apudiu | [T-008-token-diet.md](./T-008-token-diet.md) |
 
 ## Planned (backlog, ordered)
 
