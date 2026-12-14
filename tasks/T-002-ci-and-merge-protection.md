@@ -27,15 +27,15 @@ repository settings are applied by the user from written steps.
 - [x] `docs/ci.md`: ruleset steps for the user
 - [x] Update AGENTS.md, CONTRIBUTING.md and README commands
 - [x] Verify locally: `bun run check` passes; plugin reloads in OpenCode with no errors
-- [ ] CI green on GitHub (needs the user's commit + push go-ahead)
-- [ ] User applies the ruleset (docs/ci.md) and checks a pull request shows `check` as required
+- [x] CI green on GitHub (first run on `b28819f`: all steps passed, 11 s)
+- [x] User applied the ruleset; verified through the API (deletion, force push, PR with 1 approval +
+  dismiss stale, required check `check` from GitHub Actions, branches up to date)
+- [ ] A test pull request shows `check` as required and blocks merging until it passes and is approved
 
 ## Current state
 
-Built and verified locally: tsconfig (16 type errors fixed: return types, untyped RPC inputs and
-results, `effect` 4.1.0 types), 16 unit tests, `bun run check`, `.github/workflows/ci.yml`, badges,
-docs/ci.md. Nothing committed. Next: user's go to commit + push; then CI's first run, then the user
-applies the ruleset from docs/ci.md.
+Pushed (`b28819f`); CI green; ruleset active on main and verified through the API. Next: a test
+pull request to confirm `check` shows as required; then ship this task.
 
 ## Decisions (task-local)
 
