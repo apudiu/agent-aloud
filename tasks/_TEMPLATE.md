@@ -3,8 +3,8 @@ Per-task handoff file. Copy to tasks/T-NNN-<slug>.md (take the next free ID from
 `bun tools/agent-hooks/taskcheck.ts` and set `Highest task ID` in progress.md to it). A fresh agent on
 another machine must be able to resume from this file alone. Keep it under 300 lines. When the task
 ships: add its entry under "Unreleased" in CHANGELOG.md if users notice the change, move durable gotchas
-to memory/ and decisions to docs/decisions/, then delete this file and its dashboard row in the commit
-that ships it.
+to memory/ and decisions to docs/decisions/, commit this file in its final state, then delete it and its
+dashboard row in a second commit.
 -->
 
 # T-NNN · <task title>

@@ -82,8 +82,9 @@ Questions to the user, in chat or a question tool: number them (1, 2, …) and l
 - Session start: read `tasks/progress.md`, `MEMORY.md`, then the relevant task file in full.
 - Keep Current state and the checklist accurate; bump `Updated` and the dashboard date.
 - Ship: add an entry under Unreleased in `CHANGELOG.md` for user-facing changes, move durable facts to
-  `memory/` and decisions to `docs/decisions/`, then delete the task file and its row in the commit
-  that ships it, never before.
+  `memory/` and decisions to `docs/decisions/`. Then two commits: first the final task file with the
+  work, then one that deletes the task file and its row, so git history keeps the file. Never delete a
+  task file that was never committed.
 
 ## Knowledge
 
