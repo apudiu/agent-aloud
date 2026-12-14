@@ -272,6 +272,17 @@ describe("question playback", () => {
     expect(spoken).toEqual(["Viewed work has a question."])
   })
 
+  // READ-020 to READ-023, READ-005, READ-017
+  test("a fresh install starts with the default settings", async () => {
+    rmSync(configPath)
+    expect(await rpc.mode()).toEqual({ mode: "all" })
+    expect(await rpc.interrupt()).toEqual({ interrupt: "model" })
+    expect(await rpc.finishParagraph()).toEqual({ finishParagraph: false })
+    expect((await rpc.speed()).speed).toBe(1.4)
+    expect(await rpc.openOnly()).toEqual({ openOnly: true })
+    expect(await rpc.announceQuestions()).toEqual({ announceQuestions: true })
+  })
+
   // READ-019
   test("a reload leaves the reading playing", async () => {
     await rpc.say({ text: "Still going" })

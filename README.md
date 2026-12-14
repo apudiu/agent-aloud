@@ -29,10 +29,12 @@ are planned.
 
 ## Features
 
-- Reads replies automatically in the projects you turn it on for: the first paragraph of the final
-  reply, the whole final reply, or every message as it's written.
-- Speaker buttons in the session header, next to Copy under each reply, and next to Quote when you
-  select text. Click again to stop.
+- Reads replies automatically in the projects you turn it on for: every message as it's written, the
+  whole final reply, or its first paragraph.
+- Reads the agent's questions with the answer it recommends; questions in other sessions are announced
+  as "<session> has a question."
+- Speaker buttons in the session header, next to Copy under each reply, next to Quote when you select
+  text, and on each answer of a question. Click again to stop.
 - Speeds from 1x to 4x, timed so each preset plays at that speed.
 - Only the session you're viewing speaks; background sessions stay quiet.
 - You choose what stops a reading (a new message, your prompt, both or never), and whether a new
@@ -109,6 +111,8 @@ In the desktop app:
 - **Session header**: reads the last reply. It pulses while anything is being read; click it to stop.
 - **Next to Copy** under each reply: reads that reply; click again to stop.
 - **Next to Quote** when you select text: reads the selection; click again to stop.
+- **On each answer** when the agent asks a question: reads that answer and its description; click again
+  to stop. It doesn't pick the answer.
 - **Command palette**: "Read last reply aloud" and "Read selection aloud". No default shortcut; set one
   under Settings > Shortcuts.
 
@@ -116,22 +120,24 @@ In the desktop app:
 
 **Settings > Speech** in the desktop app:
 
-| Setting | Choices |
-| --- | --- |
-| Read aloud | First paragraph of the final reply, full final reply, or every message as it's written |
-| Stop reading when | A new message or your prompt, a new model message, your prompt, or never |
-| Finish the paragraph first | On: finish the current paragraph before a new message; off: stop at once |
-| Speed | 1x to 4x presets |
-| Only the session you're viewing | On: other tabs and background sessions stay silent |
-| Speaker on text selection | Show the speaker next to Quote |
-| Speaker under replies | Show the speaker next to Copy |
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Read aloud | Every message as it's written, full final reply, or first paragraph of the final reply | Every message |
+| Stop reading when | A new model message, a new message or your prompt, your prompt, or never | A new model message |
+| Finish the paragraph first | On: finish the current paragraph before a new message; off: stop at once | Off |
+| Speed | 1x to 4x presets | 1.4x |
+| Speaker on text selection | Show the speaker next to Quote | On |
+| Only the session you're viewing | On: other tabs and background sessions stay silent | On |
+| Announce questions in other sessions | Say "<session> has a question." for sessions that aren't read, and subagents | On |
+| Speaker under replies | Show the speaker next to Copy | On |
+| Speaker on question answers | Show a speaker on each answer of a question | On |
 
 ## Configuration
 
 ### App settings
 
-The Settings page and `/speak` save to `~/.config/opencode/speak.json`. The two speaker-button switches
-are kept by the desktop app itself.
+The Settings page and `/speak` save to `~/.config/opencode/speak.json`. The three speaker-button
+switches are kept by the desktop app itself.
 
 ### Project settings
 
@@ -143,12 +149,13 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 {
   "enabled": true,          // read replies aloud here
   "mode": "all",            // "first", "full" or "all"
-  "interrupt": "both",      // what stops a reading: "both", "model", "user" or "never"
-  "finishParagraph": true,  // finish the current paragraph before switching to a new message
+  "interrupt": "model",     // what stops a reading: "both", "model", "user" or "never"
+  "finishParagraph": false, // finish the current paragraph before switching to a new message
   "speed": 1.4,
   "voice": "en_US-amy-medium",
   // "selectionButton": true,
   // "replyButton": true,
+  // "answerButton": true,
 }
 ```
 

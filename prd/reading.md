@@ -29,7 +29,7 @@ soon as it is written, the final one in full.
 |---|---|
 | Rationale | Short replies suit the first paragraph; following long work suits every message |
 | Priority | Must |
-| Status | Verified |
+| Status | Retired: its default changed (T-005); replaced by READ-020 |
 | Source | User, 2026-12-14 |
 | Verification | Test: each mode on a test session; spoken text logged |
 
@@ -95,7 +95,7 @@ user's prompt (`both`, the default), only a new model message (`model`), only th
 |---|---|
 | Rationale | Some users want to hear everything, others only the latest |
 | Priority | Must |
-| Status | Verified |
+| Status | Retired: its default changed (T-005); replaced by READ-021 |
 | Source | User, 2026-12-14 |
 | Verification | Test: all four values with a long stand-in reading, a prompt and a reply |
 
@@ -115,7 +115,7 @@ reading at once.
 ### READ-009 · Every model message counts
 
 agent-aloud shall treat every new model message, including in-between messages of the same turn, as a
-new message for READ-007.
+new message for READ-021.
 
 | Attribute | Value |
 |---|---|
@@ -135,7 +135,7 @@ cases start the new message after 500 ms of silence.
 |---|---|
 | Rationale | Cutting mid-sentence is jarring; some users prefer it anyway |
 | Priority | Must |
-| Status | Verified |
+| Status | Retired: its default changed (T-005); replaced by READ-022 |
 | Source | User, 2026-12-14 |
 | Verification | Test: start times measured with a silent stand-in; Demonstration: both settings checked by ear |
 
@@ -193,7 +193,7 @@ shall start it at once and stop whatever is playing.
 
 Where automatic reading is on, when the agent asks the user a question, agent-aloud shall read the first
 question and, if one of its answers is marked "(Recommended)", then "Recommended:" and that answer's
-label without the mark, in every reading mode, treating it as a new model message for READ-007.
+label without the mark, in every reading mode, treating it as a new model message for READ-021.
 
 | Attribute | Value |
 |---|---|
@@ -255,3 +255,57 @@ it playing.
 | Status | Implemented |
 | Source | User, 2026-12-14, T-004 |
 | Verification | Test: disposing a plugin instance left the reading playing |
+
+### READ-020 · Reading modes
+
+Where automatic reading is on, agent-aloud shall read in the mode the user selected: `first`, the first
+paragraph of the final reply; `full`, the whole final reply; or `all`, every message as soon as it is
+written, the final one in full (the default).
+
+| Attribute | Value |
+|---|---|
+| Rationale | Short replies suit the first paragraph; following long work suits every message |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 (READ-002); default `all`, User, 2026-12-14, T-005 |
+| Verification | Test: each mode on a test session; spoken text logged; default by unit test |
+
+### READ-021 · What stops a reading
+
+agent-aloud shall let the user choose what stops a reading in progress: a new model message or the
+user's prompt (`both`), only a new model message (`model`, the default), only the user's prompt
+(`user`), or nothing (`never`); a new reading that doesn't stop the current one shall wait until it ends.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Some users want to hear everything, others only the latest |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 (READ-007); default `model`, User, 2026-12-14, T-005 |
+| Verification | Test: all four values with a long stand-in reading, a prompt and a reply; default by unit test |
+
+### READ-022 · Finish the paragraph first
+
+When a new model message stops a reading, agent-aloud shall finish the current paragraph and drop the
+rest while "finish the paragraph first" is on, stop at once while it is off (the default), and in both
+cases start the new message after 500 ms of silence.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Cutting mid-sentence is jarring; some users prefer it anyway |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14 (READ-010); default off, User, 2026-12-14, T-005 |
+| Verification | Test: start times measured with a silent stand-in; Demonstration: both settings checked by ear; default by unit test |
+
+### READ-023 · Default speed
+
+agent-aloud shall read at 1.4 times until the user picks another speed.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The author's listening speed; faster than 1x suits following an agent's work |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-005 |
+| Verification | Test: unit test of the defaults |

@@ -500,7 +500,7 @@ export default Plugin.define({
         setInterrupt(value)
         void ctx.client.rpc(Speak).setInterrupt({ interrupt: value }, anyLocation())
       }
-      const [finish, setFinish] = createSignal(true)
+      const [finish, setFinish] = createSignal(false)
       onMount(() =>
         void ctx.client
           .rpc(Speak)
