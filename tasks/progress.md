@@ -5,7 +5,7 @@ Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next 
 
 _Last updated: 2026-12-14_
 
-Highest task ID: T-008 (bump it when you take an ID; the lint reads it)
+Highest task ID: T-009 (bump it when you take an ID; the lint reads it)
 
 ## Now
 
@@ -13,7 +13,7 @@ Replace-only snapshot, at most 8 bullets.
 
 - OpenCode plugin (`packages/opencode`) works on the author's machine: auto reading in 3 modes, speaker
   buttons, speed presets 1–4x, interrupt + finish-paragraph settings, `.speak.jsonc` overrides,
-  question readouts and announcements, `/speak reset`.
+  question readouts and announcements, `/speak reset`, a secondary voice and speed for updates.
 - Work on `dev`; `main` is the default branch (contributors' pull requests) and gets `dev` at releases.
   CI (`check`) + a review are required on `main` (maintainer bypass); `dev` blocks force push and delete.
 - No release yet; the first will be v0.5.0.
@@ -23,6 +23,7 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
+| T-009 | Secondary voice for progress updates | in review | @apudiu | [T-009-update-voice.md](./T-009-update-voice.md) |
 
 ## Planned (backlog, ordered)
 

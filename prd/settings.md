@@ -123,3 +123,73 @@ default, as an app-wide setting, not in the project file.
 | Status | Implemented |
 | Source | User, 2026-12-14, T-004 |
 | Verification | Demonstration: not yet checked on screen |
+
+### SET-010 · Voice settings
+
+agent-aloud shall offer "Primary voice" and "Secondary voice" on the Speech settings page, each listing
+the voices installed in the voices folder, the secondary one with "Same as primary" first and selected
+by default; when the user picks the secondary voice as the primary, the secondary shall become "Same as
+primary".
+
+| Attribute | Value |
+|---|---|
+| Rationale | Picking a voice shouldn't need editing a file or knowing exact voice names |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Demonstration: the user picked both voices on the page and heard the next reading change |
+
+### SET-011 · Getting more voices
+
+agent-aloud shall show on the Speech settings page how to download more Piper voices into the voices
+folder, with a link to https://rhasspy.github.io/piper-samples/ to hear voices and find their names.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Only one voice comes installed; users need to know where others come from |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Demonstration: checked on screen by the user |
+
+### SET-012 · Secondary voice key
+
+agent-aloud shall read the optional key `secondaryVoice` from the project file and the app settings
+file, overriding the secondary voice as SET-003 does for other keys, with `""` meaning "same as
+primary".
+
+| Attribute | Value |
+|---|---|
+| Rationale | Same control per project as the primary `voice` key |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Test: the project RPC returned an installed voice and `""`, and dropped an uninstalled voice |
+
+### SET-013 · Secondary speed setting
+
+agent-aloud shall offer "Secondary voice speed" on the Speech settings page under "Secondary voice",
+with "Same as primary" first and selected by default and then the speed presets, and shall name the
+existing speed row "Primary voice speed" and show it under "Primary voice".
+
+| Attribute | Value |
+|---|---|
+| Rationale | Matching the two voices' pace should be one choice on the page |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Demonstration: the user picked a secondary speed on the page and heard the next update change |
+
+### SET-014 · Secondary speed key
+
+agent-aloud shall read the optional key `secondarySpeed`, one of the speed presets, from the project
+file and the app settings file, overriding the secondary speed as SET-003 does for other keys;
+`/speak speed` shall keep setting the primary speed only.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Same control per project as `speed` |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Test: the project RPC returned a valid preset and dropped an invalid one |

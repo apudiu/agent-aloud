@@ -6,7 +6,7 @@
 // The desktop part (src/gui.tsx) adds a session header button that runs `/speak again`, and stops
 // playback through the Speak RPC (rpc.ts) while that session's reply is being read.
 import { spawn, type ChildProcess } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { parse as parseJsonc, printParseErrorCode, type ParseError } from "jsonc-parser"
@@ -17,6 +17,10 @@ const PIPER_HOME = join(homedir(), ".local/share/piper")
 
 interface Config {
   voice: string
+  // Reads updates when set and installed (READ-026); unset reads everything in `voice`.
+  secondaryVoice?: string
+  // One of SPEEDS' keys, for updates (READ-031); unset follows `speed`.
+  secondarySpeed?: number
   piper: string
   voicesDir: string
   // One of SPEEDS' keys.
@@ -80,6 +84,8 @@ function readConfig(): Config {
     if (!INTERRUPTS.includes(config.interrupt)) config.interrupt = DEFAULTS.interrupt
     if (typeof config.finishParagraph !== "boolean") config.finishParagraph = DEFAULTS.finishParagraph
     if (typeof config.announceQuestions !== "boolean") config.announceQuestions = DEFAULTS.announceQuestions
+    if (typeof config.secondaryVoice !== "string" || !config.secondaryVoice) delete config.secondaryVoice
+    if (!SPEEDS.has(config.secondarySpeed as number)) delete config.secondarySpeed
     return config
   } catch {
     return { ...DEFAULTS }
@@ -100,6 +106,9 @@ export interface ProjectSettings {
   finishParagraph?: boolean
   speed?: number
   voice?: string
+  // `""` reads updates in the primary voice even where the app sets a secondary one (SET-012).
+  secondaryVoice?: string
+  secondarySpeed?: number
   selectionButton?: boolean
   replyButton?: boolean
   answerButton?: boolean
@@ -127,7 +136,10 @@ export function readProject(root: string): ProjectSettings {
   if (INTERRUPTS.includes(raw?.interrupt)) settings.interrupt = raw.interrupt
   if (typeof raw?.finishParagraph === "boolean") settings.finishParagraph = raw.finishParagraph
   if (SPEEDS.has(raw?.speed)) settings.speed = raw.speed
-  if (typeof raw?.voice === "string" && existsSync(voicePath(raw.voice))) settings.voice = raw.voice
+  if (typeof raw?.voice === "string" && installed(raw.voice)) settings.voice = raw.voice
+  if (raw?.secondaryVoice === "" || (typeof raw?.secondaryVoice === "string" && installed(raw.secondaryVoice)))
+    settings.secondaryVoice = raw.secondaryVoice
+  if (SPEEDS.has(raw?.secondarySpeed)) settings.secondarySpeed = raw.secondarySpeed
   if (typeof raw?.selectionButton === "boolean") settings.selectionButton = raw.selectionButton
   if (typeof raw?.replyButton === "boolean") settings.replyButton = raw.replyButton
   if (typeof raw?.answerButton === "boolean") settings.answerButton = raw.answerButton
@@ -138,9 +150,18 @@ export function readProject(root: string): ProjectSettings {
 // The speaker-button switches live in the desktop app's store, out of the server's sight, so their keys are
 // written commented out rather than guessed.
 function projectTemplate(
-  values: Required<Omit<ProjectSettings, "selectionButton" | "replyButton" | "answerButton">>,
+  values: Required<
+    Omit<ProjectSettings, "selectionButton" | "replyButton" | "answerButton" | "secondaryVoice" | "secondarySpeed">
+  > &
+    Pick<ProjectSettings, "secondaryVoice" | "secondarySpeed">,
 ): string {
   const speeds = [...SPEEDS.keys()].join(", ")
+  const secondary = values.secondaryVoice
+    ? `"secondaryVoice": ${JSON.stringify(values.secondaryVoice)},`
+    : `// "secondaryVoice": "",`
+  const secondarySpeed = values.secondarySpeed
+    ? `"secondarySpeed": ${values.secondarySpeed},`
+    : `// "secondarySpeed": ${values.speed},`
   return `// Read-aloud settings for this project (OpenCode "speak" plugin). Each key overrides the app's
 // Settings > Speech value for this project only; leave a key out to use the app's value.
 {
@@ -165,6 +186,13 @@ function projectTemplate(
 
   // A Piper voice already downloaded to ${readConfig().voicesDir.replace(homedir(), "~")}.
   "voice": ${JSON.stringify(values.voice)},
+
+  // Another downloaded voice for the agent's progress updates, the messages it writes before using a
+  // tool; "" reads them in "voice" too.
+  ${secondary}
+
+  // The updates' speed, one of the speeds above; left out, updates follow "speed".
+  ${secondarySpeed}
 
   // Speaker button next to Quote on a text selection, next to Copy under each reply, and on each
   // answer of a question. Uncomment to override the app's switches for this project.
@@ -209,6 +237,9 @@ function setMode(mode: string): boolean {
 
 // The server loads one plugin instance per location, all in one process: share the player, its
 // state and the seen-event set so a reply is spoken once and only one voice plays at a time.
+// How long a message may wait for its kind before it reads in the primary voice (READ-030).
+const HOLD_MS = 3000
+
 // Sends an RPC event (rpc.ts) to the desktop app.
 type Emit = (name: "changed" | "reset", data: object) => Promise<void>
 const shared: {
@@ -226,6 +257,11 @@ const shared: {
   // The question set open in each session (the asking one and its top-level one), so a later question
   // read from the desktop app stops when the set is answered.
   openForms: Map<string, string>
+  // Steps by assistant message ID, with the messages waiting for their kind (READ-026).
+  steps: Map<string, Step>
+  holdMs: number
+  // Counts stop() calls, so an asked-for reading that waited on a lookup yields to a later stop.
+  stops: number
   state: SpeakState
   seen: Set<string>
   senders: Set<Emit>
@@ -234,6 +270,9 @@ shared.queue ??= []
 shared.windows ??= new Map()
 shared.closedForms ??= new Set()
 shared.openForms ??= new Map()
+shared.steps ??= new Map()
+shared.holdMs ??= HOLD_MS
+shared.stops ??= 0
 
 // Windows report every minute; one silent for two is treated as closed (crashed or killed).
 const WINDOW_STALE_MS = 120_000
@@ -289,6 +328,7 @@ interface Current extends Reading {
 }
 
 function stop() {
+  shared.stops++
   shared.queue = []
   clearTimeout(shared.gap)
   shared.gap = undefined
@@ -364,8 +404,199 @@ function next(): void {
   }, SWITCH_GAP_MS)
 }
 
-function voicePath(voice: string): string {
-  return join(readConfig().voicesDir, `${voice}.onnx`)
+// What a message is, by the agent's next action after it (READ-026): a tool other than a question makes
+// it an update; a question, or the end of the turn, makes it final; a step that ends in tool calls with
+// nothing after the message means the agent goes on, so it's an update too.
+export type Kind = "update" | "final"
+export function kindOf(next: { tool: string } | { finish?: string }): Kind {
+  if ("tool" in next) return next.tool === "question" ? "final" : "update"
+  return next.finish === "tool-calls" ? "update" : "final"
+}
+
+// The kind of the reply part a speaker or a selection belongs to (READ-028). The app (2.5.1) names an
+// assistant message's text parts `<messageID>:text:<n>`, n counting its text contents only; anything
+// else (user and reasoning parts, messages no longer in the context) reads as final.
+export function partKind(messages: readonly any[], partID: string): Kind {
+  const match = /^(.+):text:(\d+)$/.exec(partID)
+  const message = match && messages.find((m) => m?.type === "assistant" && m.id === match[1])
+  if (!message) return "final"
+  const content: any[] = Array.isArray(message.content) ? message.content : []
+  let texts = -1
+  const at = content.findIndex((part) => part?.type === "text" && ++texts === Number(match![2]))
+  if (at < 0) return "final"
+  const tool = content.slice(at + 1).find((part) => part?.type === "tool")
+  return kindOf(tool ? { tool: String(tool.name) } : { finish: message.finish })
+}
+
+// While a secondary voice is in use, a finished message waits here until its next action shows which
+// voice reads it, at most `shared.holdMs` (READ-030; tests shorten it). Kept per step (one assistant
+// message) in shared state, so a reload keeps it and every instance can settle it, once.
+// A finished step stays this long: the owning instance may hold its message after a faster instance
+// has already handled the step's end.
+const KEEP_MS = 10_000
+const MAX_STEPS = 150
+
+interface Held {
+  ordinal: number
+  // In the primary voice; `secondary` replaces it for an update.
+  reading: Reading
+  secondary: Sound
+  // How the instance that held it reads a new model message (interrupt settings at the time).
+  play: (reading: Reading) => void
+  timer: ReturnType<typeof setTimeout>
+  expired?: boolean
+}
+
+interface Step {
+  sessionID: string
+  // Text and tool starts in order, keyed by event ID, as every instance records every event.
+  marks: Map<string, { text: number } | { tool: string }>
+  held: Held[]
+  finish?: string
+  // Failed or the turn ended: whatever still waits is final (READ-029).
+  closed?: boolean
+  // When it finished, for sweeping.
+  done?: number
+}
+
+function stepOf(messageID: string, sessionID: string): Step {
+  let step = shared.steps.get(messageID)
+  if (step) return step
+  const now = Date.now()
+  for (const [id, old] of shared.steps)
+    if (!old.held.length && old.done && now - old.done > KEEP_MS) shared.steps.delete(id)
+  // Oldest first (insertion order); steps with waiting messages stay.
+  for (const [id, old] of shared.steps) {
+    if (shared.steps.size < MAX_STEPS) break
+    if (!old.held.length) shared.steps.delete(id)
+  }
+  step = { sessionID, marks: new Map(), held: [] }
+  shared.steps.set(messageID, step)
+  return step
+}
+
+// The first tool started after the text at `ordinal`; any tool if that text's start was missed.
+function toolAfter(step: Step, ordinal: number): string | undefined {
+  const marks = [...step.marks.values()]
+  let after = !marks.some((mark) => "text" in mark && mark.text === ordinal)
+  for (const mark of marks) {
+    if ("tool" in mark) {
+      if (after) return mark.tool
+    } else if (mark.text === ordinal) after = true
+  }
+  return undefined
+}
+
+// Reads the step's waiting messages in order, as far as their kind is known.
+function settle(messageID: string) {
+  const step = shared.steps.get(messageID)
+  if (!step) return
+  while (step.held.length) {
+    const held = step.held[0]!
+    const tool = toolAfter(step, held.ordinal)
+    const kind: Kind | undefined =
+      tool !== undefined
+        ? kindOf({ tool })
+        : step.finish
+          ? kindOf({ finish: step.finish })
+          : step.closed || held.expired
+            ? "final"
+            : undefined
+    if (!kind) break
+    step.held.shift()
+    clearTimeout(held.timer)
+    held.play(kind === "update" ? { ...held.reading, sound: held.secondary } : held.reading)
+  }
+  if (step.finish || step.closed) step.done ??= Date.now()
+}
+
+// `written` is when the message's event came in, so the time spent looking up its session counts.
+function hold(
+  messageID: string,
+  ordinal: number,
+  written: number,
+  reading: Reading,
+  secondary: Sound,
+  play: Held["play"],
+) {
+  const step = stepOf(messageID, reading.sessionID!)
+  const wait = Math.max(0, written + shared.holdMs - Date.now())
+  const held: Held = {
+    ordinal,
+    reading,
+    secondary,
+    play,
+    // Outside the event loop's try/catch, so a failure here mustn't escape into the server.
+    timer: setTimeout(() => {
+      try {
+        held.expired = true
+        settle(messageID)
+      } catch (err) {
+        console.error(`[speak] ${(err as Error).message}`)
+      }
+    }, wait),
+  }
+  step.held.push(held)
+  settle(messageID)
+}
+
+// The turn is over: what still waits in its steps is final.
+function closeSession(sessionID: string) {
+  for (const [id, step] of shared.steps)
+    if (step.sessionID === sessionID) {
+      step.closed = true
+      settle(id)
+    }
+}
+
+// A prompt that stops reading drops what still waits in its session, Stop in every session: without a
+// secondary voice those messages would already be playing. Marks stay, for messages still to come.
+function dropHeld(sessionID?: string) {
+  for (const step of shared.steps.values())
+    if (!sessionID || step.sessionID === sessionID) {
+      for (const held of step.held) clearTimeout(held.timer)
+      step.held = []
+    }
+}
+
+function voicePath(voice: string, dir = readConfig().voicesDir): string {
+  return join(dir, `${voice}.onnx`)
+}
+
+// Piper needs the model and its .json beside it.
+function installed(voice: string, dir = readConfig().voicesDir): boolean {
+  const path = voicePath(voice, dir)
+  return !!voice && !/[\\/]/.test(voice) && existsSync(path) && existsSync(`${path}.json`)
+}
+
+export function installedVoices(): string[] {
+  const dir = readConfig().voicesDir
+  try {
+    return readdirSync(dir)
+      .filter((name) => name.endsWith(".onnx"))
+      .map((name) => name.slice(0, -".onnx".length))
+      .filter((voice) => installed(voice, dir))
+      .sort()
+  } catch {
+    return []
+  }
+}
+
+// The app's primary voice, or the default when it isn't installed (READ-027).
+function appVoice(config: Config): string {
+  return installed(config.voice, config.voicesDir) ? config.voice : DEFAULTS.voice
+}
+
+// The secondary voice in effect, or undefined when updates are read in the primary voice (READ-026,
+// READ-027): the project file's value wins, `""` meaning "same as primary".
+export function secondaryOf(
+  primary: string,
+  file: string | undefined,
+  app: string | undefined,
+  dir = readConfig().voicesDir,
+): string | undefined {
+  const voice = file ?? app
+  return voice && voice !== primary && installed(voice, dir) ? voice : undefined
 }
 
 // Voices differ in sample rate (Amy is 22050 Hz); Piper writes it next to the model.
@@ -530,6 +761,10 @@ export default {
     const effective = () => {
       const config = readConfig()
       const file = readProject(root)
+      const speed = file.speed ?? config.speed
+      const secondarySpeed = file.secondarySpeed ?? config.secondarySpeed
+      const voice = file.voice ?? appVoice(config)
+      const secondary = secondaryOf(voice, file.secondaryVoice, config.secondaryVoice, config.voicesDir)
       return {
         file,
         enabled: file.enabled ?? config.projects.includes(project),
@@ -538,7 +773,11 @@ export default {
         finishParagraph: file.finishParagraph ?? config.finishParagraph,
         openOnly: config.openOnly,
         announceQuestions: config.announceQuestions,
-        sound: { voice: file.voice ?? config.voice, speed: file.speed ?? config.speed } as Sound,
+        sound: { voice, speed } as Sound,
+        // Updates' voice (READ-026); undefined reads them in `sound`.
+        secondary: secondary ? ({ voice: secondary, speed: secondarySpeed ?? speed } as Sound) : undefined,
+        // Picked for updates (READ-031); undefined follows the primary speed.
+        secondarySpeed,
       }
     }
     const optedIn = () => effective().enabled
@@ -581,10 +820,19 @@ export default {
               speak("This project already has a speak file.")
               return
             }
-            const { enabled, mode, interrupt, finishParagraph, sound } = now
+            const { enabled, mode, interrupt, finishParagraph, sound, secondary, secondarySpeed } = now
             writeFileSync(
               path,
-              projectTemplate({ enabled, mode, interrupt, finishParagraph, speed: sound.speed, voice: sound.voice }),
+              projectTemplate({
+                enabled,
+                mode,
+                interrupt,
+                finishParagraph,
+                speed: sound.speed,
+                voice: sound.voice,
+                secondaryVoice: secondary?.voice,
+                secondarySpeed,
+              }),
             )
             speak("Created the speak file for this project.")
           } else if (arg === "mode") {
@@ -616,6 +864,7 @@ export default {
             else speak(`Speech is ${arg} for this project.`)
           } else if (arg === "stop") {
             stop()
+            dropHeld()
           } else if (arg === "reset") {
             resetConfig()
             // The speaker switches live in the desktop app's stores; it resets them on this event.
@@ -637,16 +886,35 @@ export default {
       status: async () => shared.state,
       stop: async () => {
         stop()
+        dropHeld()
         return {}
       },
       say: async (input: unknown) => {
-        const { text, sessionID, key } = input as { text: string; sessionID?: string; key?: string }
+        const { text, sessionID, key, partID } = input as {
+          text: string
+          sessionID?: string
+          key?: string
+          partID?: string
+        }
         // Rendered text, not Markdown: keep one line per paragraph for Piper, drop the rest of the whitespace.
         const lines = text
           .split(/\n\s*\n|\n/)
           .map((line) => line.replace(/\s+/g, " ").trim())
           .filter(Boolean)
-        if (lines.length) say({ text: lines.join("\n"), sound: effective().sound, sessionID, key })
+        if (!lines.length) return {}
+        const { sound, secondary } = effective()
+        let voice = sound
+        // An update sounds the same asked for as read automatically (READ-028).
+        if (secondary && sessionID && partID && /:text:\d+$/.test(partID)) {
+          const stops = shared.stops
+          try {
+            const messages = await ctx.session.context({ sessionID })
+            if (partKind(messages?.data ?? messages ?? [], partID) === "update") voice = secondary
+          } catch {}
+          // Stopped, or another reading started, during the lookup.
+          if (shared.stops !== stops) return {}
+        }
+        say({ text: lines.join("\n"), sound: voice, sessionID, key })
         return {}
       },
       // A question from the desktop app's question box (READ-024, CTL-014): one the user moved to
@@ -676,6 +944,39 @@ export default {
         const { window, ids } = input as { window: string; ids: string[] }
         if (ids.length) shared.windows.set(window, { ids, at: Date.now() })
         else shared.windows.delete(window)
+        return {}
+      },
+      // The Speech page's voice rows (SET-010, SET-011): app values, voices checked on the server.
+      voices: async () => ({ voices: installedVoices(), voicesDir: readConfig().voicesDir.replace(homedir(), "~") }),
+      voice: async () => ({ voice: appVoice(readConfig()) }),
+      setVoice: async (input: unknown) => {
+        const { voice } = input as { voice: string }
+        if (installed(voice)) writeConfig({ ...readConfig(), voice })
+        return {}
+      },
+      secondaryVoice: async () => {
+        const config = readConfig()
+        const voice = secondaryOf(appVoice(config), undefined, config.secondaryVoice, config.voicesDir)
+        return { secondaryVoice: voice ?? "" }
+      },
+      setSecondaryVoice: async (input: unknown) => {
+        const { secondaryVoice } = input as { secondaryVoice: string }
+        const config = readConfig()
+        if (secondaryVoice === "") delete config.secondaryVoice
+        else if (installed(secondaryVoice)) config.secondaryVoice = secondaryVoice
+        else return {}
+        writeConfig(config)
+        return {}
+      },
+      // 0 is "Same as primary" (READ-031, SET-013).
+      secondarySpeed: async () => ({ secondarySpeed: readConfig().secondarySpeed ?? 0 }),
+      setSecondarySpeed: async (input: unknown) => {
+        const { secondarySpeed } = input as { secondarySpeed: number }
+        const config = readConfig()
+        if (secondarySpeed === 0) delete config.secondarySpeed
+        else if (SPEEDS.has(secondarySpeed)) config.secondarySpeed = secondarySpeed
+        else return {}
+        writeConfig(config)
         return {}
       },
       openOnly: async () => ({ openOnly: readConfig().openOnly }),
@@ -714,7 +1015,13 @@ export default {
         types: [
           "session.execution.started",
           "session.execution.succeeded",
+          "session.execution.failed",
+          "session.execution.interrupted",
+          "session.text.started",
           "session.text.ended",
+          "session.tool.input.started",
+          "session.step.ended",
+          "session.step.failed",
           "form.created",
           "form.replied",
           "form.cancelled",
@@ -723,13 +1030,34 @@ export default {
       })
       // Handled one at a time, so live messages queue in the order they were written.
       for await (const event of events) {
+        const received = Date.now()
         try {
           // Form IDs are unique, so any instance may drop the reading, even with reading since turned off.
           if (event.type === "form.replied" || event.type === "form.cancelled") {
             closeForm(event.data.id)
             continue
           }
-          const { enabled, mode, interrupt, finishParagraph, openOnly, announceQuestions, sound } = effective()
+          // What follows a message decides its voice (READ-026). Recorded for every session and settled by
+          // any instance, before the checks below, so switching sessions mid-step doesn't strand a message.
+          const data = event.data
+          if (event.type === "session.text.started" || event.type === "session.tool.input.started") {
+            const mark = event.type === "session.text.started" ? { text: data.ordinal } : { tool: String(data.name) }
+            stepOf(data.assistantMessageID, data.sessionID).marks.set(event.id, mark)
+            settle(data.assistantMessageID)
+            continue
+          }
+          if (event.type === "session.step.ended" || event.type === "session.step.failed") {
+            const step = shared.steps.get(data.assistantMessageID)
+            if (step && event.type === "session.step.ended") step.finish = data.finish
+            else if (step) step.closed = true
+            settle(data.assistantMessageID)
+            continue
+          }
+          if (event.type !== "session.execution.started" && event.type.startsWith("session.execution.")) {
+            closeSession(data.sessionID)
+            if (event.type !== "session.execution.succeeded") continue
+          }
+          const { enabled, mode, interrupt, finishParagraph, openOnly, announceQuestions, sound, secondary } = effective()
           const byModel = interrupt === "both" || interrupt === "model"
           const byUser = interrupt === "both" || interrupt === "user"
           if (!enabled) continue
@@ -765,13 +1093,20 @@ export default {
           if (shared.seen.size > 500) shared.seen.clear()
           if (event.type === "session.execution.started") {
             // A turn starts when you send a prompt.
-            if (byUser) stop()
+            if (byUser) {
+              stop()
+              dropHeld(sessionID)
+            }
             continue
           }
           if (event.type === "session.text.ended") {
             // Each text part as it finishes: in-between messages and, last, the final reply in full.
-            const text = wholeReply(event.data.text)
-            if (text) read({ text, sound, sessionID })
+            const text = wholeReply(data.text)
+            if (!text) continue
+            const reading = { text, sound, sessionID }
+            if (secondary && data.assistantMessageID)
+              hold(data.assistantMessageID, data.ordinal, received, reading, secondary, read)
+            else read(reading)
             continue
           }
           const messages = await ctx.session.context({ sessionID })

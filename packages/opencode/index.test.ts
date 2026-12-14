@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test"
 import { EventEmitter } from "node:events"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -23,17 +23,26 @@ class FakeChild extends EventEmitter {
     return true
   }
 }
-// Paragraphs handed to Piper, and the pw-play processes, newest last.
+// Paragraphs handed to Piper with the voice each was read in, and the pw-play processes, newest last.
 const spoken: string[] = []
+const voices: string[] = []
+// Piper's --length-scale for each paragraph: its speed preset (SPEEDS).
+const scales: number[] = []
 const players: FakeChild[] = []
 mock.module("node:child_process", () => ({
-  spawn: (command: string) => {
+  spawn: (command: string, args: string[] = []) => {
     const child = new FakeChild()
     if (command === "pw-play") players.push(child)
     else if (command !== "ffmpeg") {
       const end = child.stdin.end.bind(child.stdin)
+      const model = args[args.indexOf("--model") + 1] ?? ""
+      const scale = Number(args[args.indexOf("--length-scale") + 1])
       child.stdin.end = ((chunk?: unknown) => {
-        if (chunk) spoken.push(String(chunk))
+        if (chunk) {
+          spoken.push(String(chunk))
+          voices.push(model.split("/").pop()!.replace(/\.onnx$/, ""))
+          scales.push(scale)
+        }
         return end()
       }) as typeof child.stdin.end
     }
@@ -45,14 +54,32 @@ const {
   announcement,
   default: plugin,
   firstParagraph,
+  installedVoices,
+  kindOf,
+  partKind,
   PROJECT_FILE,
   questionReading,
   questionText,
   readProject,
+  secondaryOf,
   SPEEDS,
   wholeReply,
 } =
   await import("./index.ts")
+
+// Stand-in voices in the default voices folder: a model and its .json each; `half` has no .json.
+const voicesDir = join(home, ".local/share/piper/voices")
+mkdirSync(voicesDir, { recursive: true })
+for (const name of ["en_US-amy-medium", "en_GB-second-low", "en_GB-third-low"]) {
+  writeFileSync(join(voicesDir, `${name}.onnx`), "")
+  writeFileSync(join(voicesDir, `${name}.onnx.json`), "{}")
+}
+writeFileSync(join(voicesDir, "half.onnx"), "")
+const SECOND = "en_GB-second-low"
+const { Speak } = await import("./rpc.ts")
+// How long a message waits for its kind (READ-030), shortened from 3 s.
+const HOLD = 100
+;(globalThis as any).__speakPlugin.holdMs = HOLD
 
 const dirs: string[] = [home]
 const project = (contents?: string) => {
@@ -210,23 +237,33 @@ describe("question playback", () => {
   let command: any
   let dispose: () => void
 
-  // The plugin's event stream: events pushed here are handled in order.
-  const pending: object[] = []
-  let wake: (() => void) | undefined
-  const stream = {
-    async *[Symbol.asyncIterator]() {
-      while (true) {
-        while (pending.length) yield pending.shift()
-        await new Promise<void>((resolve) => (wake = resolve))
-      }
-    },
+  // The event stream: every subscribed instance gets every event, in order, as in OpenCode.
+  const streams: { pending: object[]; wake?: () => void }[] = []
+  const subscribe = () => {
+    const queue: { pending: object[]; wake?: () => void } = { pending: [] }
+    streams.push(queue)
+    return {
+      async *[Symbol.asyncIterator]() {
+        while (true) {
+          while (queue.pending.length) yield queue.pending.shift()
+          await new Promise<void>((resolve) => (queue.wake = resolve))
+        }
+      },
+    }
   }
   let eventID = 0
   const push = async (type: string, data: object) => {
-    pending.push({ id: `evt_${++eventID}`, type, data })
-    wake?.()
+    const event = { id: `evt_${++eventID}`, type, data }
+    for (const queue of streams) {
+      queue.pending.push(event)
+      queue.wake?.()
+    }
     await Bun.sleep(10)
   }
+  // The session's messages as `session.context` returns them.
+  let context: object[] = []
+  // Delay on the main instance's session lookups, so another instance can run ahead of it.
+  let lookup = 0
   const ask = (formID: string, sessionID: string) =>
     push("form.created", {
       form: {
@@ -248,8 +285,11 @@ describe("question playback", () => {
     dispose = await plugin.setup({
       location: { directory: root, project: { id: "prj_1", canonical: root, directory: root } },
       session: {
-        get: async ({ sessionID }: { sessionID: string }) => ({ data: sessions.get(sessionID) }),
-        context: async () => ({ data: [] }),
+        get: async ({ sessionID }: { sessionID: string }) => {
+          if (lookup) await Bun.sleep(lookup)
+          return { data: sessions.get(sessionID) }
+        },
+        context: async () => ({ data: context }),
       },
       command: { transform: async (edit: any) => edit({ add: (spec: unknown) => (command = spec) }) },
       rpc: {
@@ -262,14 +302,19 @@ describe("question playback", () => {
           return { events: { emit }, dispose: async () => {} }
         },
       },
-      event: { subscribe: () => stream },
+      event: { subscribe },
     })
     await rpc.openSessions({ window: "w1", ids: ["ses_view"] })
   })
   afterEach(async () => {
     await rpc.stop()
     writeSettings()
+    await rpc.openSessions({ window: "w1", ids: ["ses_view"] })
+    context = []
+    lookup = 0
     spoken.length = 0
+    voices.length = 0
+    scales.length = 0
     states.length = 0
     sent.length = 0
     rmSync(join(root, PROJECT_FILE), { force: true })
@@ -318,7 +363,18 @@ describe("question playback", () => {
 
   // CTL-013
   test("/speak reset restores the defaults but keeps opt-ins and Piper paths", async () => {
-    writeFileSync(configPath, JSON.stringify({ projects: [root], piper: "/opt/piper", speed: 3, mode: "first", openOnly: false }))
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        projects: [root],
+        piper: "/opt/piper",
+        speed: 3,
+        mode: "first",
+        openOnly: false,
+        secondaryVoice: SECOND,
+        secondarySpeed: 2,
+      }),
+    )
     await command.execute({ sessionID: "ses_view", prompt: { text: "reset" } })
     expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({
       voice: "en_US-amy-medium",
@@ -399,6 +455,269 @@ describe("question playback", () => {
     await ask("frm_g", "ses_back")
     expect(spoken).toEqual([])
   })
+
+  // READ-026 to READ-030: one step (assistant message) of the viewed session at a time.
+  describe("secondary voice for updates", () => {
+    let step = 0
+    let message = ""
+    const event = (type: string, data: object = {}) =>
+      push(`session.${type}`, { sessionID: "ses_view", assistantMessageID: message, ...data })
+    const write = async (text: string, ordinal = 0) => {
+      await event("text.started", { ordinal })
+      await event("text.ended", { ordinal, text })
+    }
+    const tool = (name: string) => event("tool.input.started", { id: `call_${eventID}`, name })
+    beforeEach(() => {
+      message = `msg_${++step}`
+      writeSettings({ secondaryVoice: SECOND })
+    })
+
+    test("a message followed by a tool waits, then reads in the secondary voice", async () => {
+      await write("Checking the build.")
+      expect(spoken).toEqual([])
+      await tool("shell")
+      expect(spoken).toEqual(["Checking the build."])
+      expect(voices).toEqual([SECOND])
+    })
+
+    test("a message followed by a question, or ending the turn, reads in the primary voice", async () => {
+      await write("One thing first.")
+      await tool("question")
+      message = `msg_${++step}`
+      await write("All done.")
+      await event("step.ended", { finish: "stop" })
+      await finish()
+      expect(spoken).toEqual(["One thing first.", "All done."])
+      expect(voices).toEqual(["en_US-amy-medium", "en_US-amy-medium"])
+    })
+
+    test("text after the step's tools, with the agent going on, is an update", async () => {
+      await tool("read")
+      await write("Read it, next the edit.", 1)
+      await event("step.ended", { finish: "tool-calls" })
+      expect(voices).toEqual([SECOND])
+    })
+
+    test("a message whose end arrives after its tool has started reads at once", async () => {
+      await event("text.started", { ordinal: 0 })
+      await tool("edit")
+      await event("text.ended", { ordinal: 0, text: "Editing." })
+      expect(voices).toEqual([SECOND])
+    })
+
+    test("a failed step or an interrupted turn reads what waits in the primary voice", async () => {
+      await write("Trying again.")
+      await event("step.failed", { error: {} })
+      message = `msg_${++step}`
+      await write("Stopping here.")
+      await push("session.execution.interrupted", { sessionID: "ses_view", reason: "user" })
+      await finish()
+      expect(spoken).toEqual(["Trying again.", "Stopping here."])
+      expect(voices).toEqual(["en_US-amy-medium", "en_US-amy-medium"])
+    })
+
+    test("with nothing after it for the wait limit, a message reads in the primary voice", async () => {
+      await write("Thinking.")
+      await Bun.sleep(HOLD - 40)
+      expect(spoken).toEqual([])
+      await Bun.sleep(80)
+      expect(voices).toEqual(["en_US-amy-medium"])
+    })
+
+    test("the question decides whichever tool follows it, and a tool before it makes an update", async () => {
+      await write("Before asking.")
+      await tool("question")
+      await tool("shell")
+      message = `msg_${++step}`
+      await write("Working first.")
+      await tool("shell")
+      await tool("question")
+      await finish()
+      expect(spoken).toEqual(["Before asking.", "Working first."])
+      expect(voices).toEqual(["en_US-amy-medium", SECOND])
+    })
+
+    test("Stop drops what waits", async () => {
+      await write("Never heard.")
+      await rpc.stop()
+      await tool("shell")
+      await Bun.sleep(HOLD + 20)
+      expect(spoken).toEqual([])
+    })
+
+    test("a step another instance already finished still classifies a message held late", async () => {
+      const other = await plugin.setup({
+        location: { directory: "/elsewhere", project: { id: "prj_2", canonical: "/elsewhere", directory: "/elsewhere" } },
+        session: { get: async () => ({}), context: async () => ({ data: [] }) },
+        command: { transform: async () => {} },
+        rpc: { register: async () => ({ events: { emit: async () => {} }, dispose: async () => {} }) },
+        event: { subscribe },
+      })
+      lookup = 40
+      await event("text.started", { ordinal: 0 })
+      await tool("question")
+      await event("text.ended", { ordinal: 0, text: "Asking now." })
+      await event("step.ended", { finish: "tool-calls" })
+      await Bun.sleep(60)
+      other()
+      streams.splice(1)
+      expect(voices).toEqual(["en_US-amy-medium"])
+    })
+
+    test("switching sessions while a message waits still reads it", async () => {
+      await write("Halfway.")
+      await rpc.openSessions({ window: "w1", ids: ["ses_back"] })
+      await tool("shell")
+      expect(voices).toEqual([SECOND])
+    })
+
+    test("a prompt that stops reading drops what waits; one that doesn't keeps it", async () => {
+      writeSettings({ secondaryVoice: SECOND, interrupt: "both" })
+      await write("Dropped.")
+      await push("session.execution.started", { sessionID: "ses_view" })
+      await tool("shell")
+      expect(spoken).toEqual([])
+      message = `msg_${++step}`
+      writeSettings({ secondaryVoice: SECOND, interrupt: "model" })
+      await write("Kept.")
+      await push("session.execution.started", { sessionID: "ses_view" })
+      await tool("shell")
+      expect(spoken).toEqual(["Kept."])
+    })
+
+    test("every instance sees the events, the message reads once", async () => {
+      const other = await plugin.setup({
+        location: { directory: "/elsewhere", project: { id: "prj_2", canonical: "/elsewhere", directory: "/elsewhere" } },
+        session: { get: async () => ({}), context: async () => ({ data: [] }) },
+        command: { transform: async () => {} },
+        rpc: { register: async () => ({ events: { emit: async () => {} }, dispose: async () => {} }) },
+        event: { subscribe },
+      })
+      await write("Once.")
+      await tool("shell")
+      await finish()
+      other()
+      streams.splice(1)
+      expect(spoken).toEqual(["Once."])
+    })
+
+    test("without a secondary voice, messages read at once in the primary voice", async () => {
+      writeSettings()
+      await write("Right away.")
+      expect(voices).toEqual(["en_US-amy-medium"])
+    })
+
+    // READ-031, SET-013
+    test("updates read at the secondary speed, or the primary speed when none is picked", async () => {
+      const scale = (speed: number) => SPEEDS.get(speed)!.lengthScale
+      writeSettings({ secondaryVoice: SECOND, speed: 1.4, secondarySpeed: 2 })
+      expect(await rpc.secondarySpeed()).toEqual({ secondarySpeed: 2 })
+      await write("Fast update.")
+      await tool("shell")
+      await finish()
+      message = `msg_${++step}`
+      await write("Final.")
+      await event("step.ended", { finish: "stop" })
+      await finish()
+      await rpc.setSecondarySpeed({ secondarySpeed: 0 })
+      expect(await rpc.secondarySpeed()).toEqual({ secondarySpeed: 0 })
+      message = `msg_${++step}`
+      await write("Same speed.")
+      await tool("shell")
+      expect(voices).toEqual([SECOND, "en_US-amy-medium", SECOND])
+      expect(scales).toEqual([scale(2), scale(1.4), scale(1.4)])
+    })
+
+    // READ-027, SET-010
+    test("a missing primary voice falls back to Amy; only installed voices are saved", async () => {
+      writeSettings({ voice: "no-such-voice", secondaryVoice: SECOND })
+      expect(await rpc.voice()).toEqual({ voice: "en_US-amy-medium" })
+      expect(await rpc.secondaryVoice()).toEqual({ secondaryVoice: SECOND })
+      await rpc.setVoice({ voice: "half" })
+      await rpc.setSecondaryVoice({ secondaryVoice: "half" })
+      expect(JSON.parse(readFileSync(configPath, "utf8"))).toMatchObject({ voice: "no-such-voice", secondaryVoice: SECOND })
+      await rpc.setSecondaryVoice({ secondaryVoice: "" })
+      expect(await rpc.secondaryVoice()).toEqual({ secondaryVoice: "" })
+      await write("Fallback.")
+      await event("step.ended", { finish: "stop" })
+      expect(voices).toEqual(["en_US-amy-medium"])
+    })
+
+    // READ-028
+    test("a speaker under an update reads in the secondary voice; without a part, the primary", async () => {
+      context = [
+        { type: "user", id: "msg_u", content: [{ type: "text", text: "go" }] },
+        {
+          type: "assistant",
+          id: "msg_a",
+          finish: "tool-calls",
+          content: [{ type: "reasoning", text: "" }, { type: "text", text: "Pushing." }, { type: "tool", id: "c1", name: "shell" }],
+        },
+      ]
+      await rpc.say({ text: "Pushing.", sessionID: "ses_view", partID: "msg_a:text:0" })
+      await rpc.say({ text: "Pushing.", sessionID: "ses_view" })
+      expect(voices).toEqual([SECOND, "en_US-amy-medium"])
+    })
+  })
+})
+
+// READ-026, READ-028
+describe("update or final", () => {
+  test("the next action decides", () => {
+    expect(kindOf({ tool: "shell" })).toBe("update")
+    expect(kindOf({ tool: "question" })).toBe("final")
+    expect(kindOf({ finish: "stop" })).toBe("final")
+    expect(kindOf({ finish: "tool-calls" })).toBe("update")
+    expect(kindOf({ finish: "length" })).toBe("final")
+    expect(kindOf({})).toBe("final")
+  })
+
+  const messages = [
+    { type: "user", id: "msg_u", content: [{ type: "text", text: "go" }] },
+    {
+      type: "assistant",
+      id: "msg_a",
+      finish: "tool-calls",
+      content: [
+        { type: "reasoning", text: "" },
+        { type: "text", text: "Before the question." },
+        { type: "tool", id: "c1", name: "question" },
+        { type: "tool", id: "c2", name: "shell" },
+        { type: "text", text: "After the tools." },
+      ],
+    },
+    { type: "assistant", id: "msg_b", finish: "stop", content: [{ type: "text", text: "Done." }] },
+  ]
+
+  test("reply parts by the app's part IDs", () => {
+    expect(partKind(messages, "msg_a:text:0")).toBe("final")
+    expect(partKind(messages, "msg_a:text:1")).toBe("update")
+    expect(partKind(messages, "msg_b:text:0")).toBe("final")
+  })
+
+  test("user, reasoning, missing and unknown parts are final", () => {
+    expect(partKind(messages, "msg_u:text:0")).toBe("final")
+    expect(partKind(messages, "msg_a:reasoning:0")).toBe("final")
+    expect(partKind(messages, "msg_a:text:5")).toBe("final")
+    expect(partKind(messages, "msg_gone:text:0")).toBe("final")
+    expect(partKind(messages, "c2")).toBe("final")
+  })
+})
+
+// READ-027, SET-010, SET-012
+describe("voices", () => {
+  test("lists installed voices only: a model with its .json", () => {
+    expect(installedVoices()).toEqual(["en_GB-second-low", "en_GB-third-low", "en_US-amy-medium"])
+  })
+
+  test("the secondary voice: the project file wins, \"\" or the primary's own voice mean none", () => {
+    expect(secondaryOf("en_US-amy-medium", undefined, SECOND)).toBe(SECOND)
+    expect(secondaryOf("en_US-amy-medium", "en_GB-third-low", SECOND)).toBe("en_GB-third-low")
+    expect(secondaryOf("en_US-amy-medium", "", SECOND)).toBeUndefined()
+    expect(secondaryOf(SECOND, undefined, SECOND)).toBeUndefined()
+    expect(secondaryOf("en_US-amy-medium", undefined, "half")).toBeUndefined()
+    expect(secondaryOf("en_US-amy-medium", undefined, undefined)).toBeUndefined()
+  })
 })
 
 // SET-002, SET-004
@@ -429,8 +748,25 @@ describe("project file", () => {
   })
 
   test("ignores invalid values key by key, and voices that aren't installed", () => {
-    const dir = project(`{ "enabled": "yes", "mode": "loud", "speed": 1.33, "voice": "no-such-voice", "replyButton": false }`)
+    const dir = project(
+      `{ "enabled": "yes", "mode": "loud", "speed": 1.33, "voice": "no-such-voice", "secondaryVoice": "half", "replyButton": false }`,
+    )
     expect(readProject(dir)).toEqual({ replyButton: false })
+  })
+
+  // SET-012
+  test("secondaryVoice: an installed voice, or \"\" for same as primary", () => {
+    expect(readProject(project(`{ "voice": "en_GB-third-low", "secondaryVoice": "en_GB-second-low" }`))).toEqual({
+      voice: "en_GB-third-low",
+      secondaryVoice: "en_GB-second-low",
+    })
+    expect(readProject(project(`{ "secondaryVoice": "" }`))).toEqual({ secondaryVoice: "" })
+  })
+
+  // SET-014
+  test("secondarySpeed: a speed preset only", () => {
+    expect(readProject(project(`{ "secondarySpeed": 1.75 }`))).toEqual({ secondarySpeed: 1.75 })
+    expect(readProject(project(`{ "secondarySpeed": 1.33 }`))).toEqual({})
   })
 
   test("ignores a file that doesn't parse", () => {
@@ -439,6 +775,15 @@ describe("project file", () => {
 
   test("a missing file means no overrides", () => {
     expect(readProject(project())).toEqual({})
+  })
+
+  // The RPC rejects keys its schema doesn't list, and the desktop would then lose every override.
+  test("every key the file can hold is in the project RPC's schema", () => {
+    const all = readProject(
+      project(`{ "enabled": true, "mode": "all", "interrupt": "both", "finishParagraph": true, "speed": 2,
+        "voice": "en_GB-third-low", "secondaryVoice": "", "secondarySpeed": 2, "selectionButton": true, "replyButton": true, "answerButton": true }`),
+    )
+    expect(Object.keys(all).sort()).toEqual(Object.keys(Speak.methods.project.output.properties).sort())
   })
 })
 

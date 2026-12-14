@@ -24,3 +24,6 @@ All notable changes to agent-aloud. The format follows
 - Questions the agent asks are read aloud with their recommended answers, each one as you reach it, and
   the question and each answer have a speaker button. Questions in sessions you aren't viewing, and from subagents, are announced as
   "<session> has a question."
+- An optional secondary voice reads the agent's progress updates, so they sound different from the
+  final reply, at its own speed if you like. Both voices can be picked on Settings > Speech, which also
+  shows where to get more voices.

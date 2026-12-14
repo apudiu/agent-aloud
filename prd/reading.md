@@ -341,3 +341,84 @@ not read yet, agent-aloud shall stop what is playing and read that question the 
 | Status | Verified |
 | Source | User, 2026-12-14 (READ-015, READ-024); descriptions, User, 2026-12-14, T-004 |
 | Verification | Test: text built for one, several and no recommendations; Demonstration: one and several recommendations with descriptions, moving on and going back, checked by ear by the user |
+
+### READ-026 · Secondary voice for updates
+
+Where a secondary voice is set, agent-aloud shall read each update in the secondary voice and every
+other reading in the primary voice (READ-012), where an update is a model message whose next action is
+a tool call other than a question, or that ends a step the agent continues in a new step; where none
+is set, everything is read in the primary voice.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Hearing progress updates and the final reply in different voices tells them apart without looking |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Test: updates, a final reply, text before a question and a question each read in the expected voice; Demonstration: checked by ear by the user |
+
+### READ-027 · Missing voices
+
+If a voice named in the project file is not installed, then agent-aloud shall use the app setting for
+it (SET-004); if the app's secondary voice is not installed, then agent-aloud shall use the primary
+voice; if the app's primary voice is not installed, then agent-aloud shall use `en_US-amy-medium`.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A deleted or mistyped voice shouldn't silence reading |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Test: a missing secondary and a missing primary voice fell back as stated |
+
+### READ-028 · Asked-for readings match the message
+
+When the user asks for a reading of an update (its speaker under the reply, or a selection that starts
+in it), agent-aloud shall read it in the voice READ-026 gives updates.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The same message should sound the same whether read automatically or on request |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Demonstration: the speakers under an update and a final reply checked by ear by the user |
+
+### READ-029 · Unclassified messages
+
+If a message's step fails or its turn is interrupted before agent-aloud knows whether the message is an
+update, then agent-aloud shall read it in the primary voice, as it would without a secondary voice.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The message is on screen; without a secondary voice it would already be playing |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Test: a failed step and an interrupted turn each read the waiting message in the primary voice |
+
+### READ-030 · Classification wait limit
+
+If agent-aloud doesn't know whether a message is an update 3 seconds after the message is written,
+then agent-aloud shall read it in the primary voice.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A missing event shouldn't keep a message from being read |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Test: a message with no following event was read in the primary voice after 3 seconds |
+
+### READ-031 · Secondary voice speed
+
+Where a secondary voice is in use, agent-aloud shall read updates at the secondary speed the user
+picked, or at the primary speed while none is picked.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Voices differ in pace; one speed for both made one of them too fast or too slow |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-009 |
+| Verification | Test: an update read at the secondary speed, and at the primary speed with none picked |

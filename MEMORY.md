@@ -12,6 +12,7 @@ Format: `memory/<slug>.md` with frontmatter `name`, `description`, `metadata.typ
 - [Events carry no location](memory/opencode-events-carry-no-location.md): one plugin instance per location, every instance sees every event; filter by projectID.
 - [RPC location query](memory/opencode-rpc-location-query.md): RPC without a location runs in the server's default location; pass `location[directory]`.
 - [Session events for reading](memory/opencode-session-events-for-reading.md): execution.started/succeeded and text.ended drive reading; API commands add no history.
+- [Update or final](memory/opencode-update-or-final.md): next tool.input.started (question or not) or step.ended finish decides; part IDs `<messageID>:text:<n>`.
 - [Desktop loads GUI from config only](memory/opencode-desktop-loads-gui-from-config-only.md): list the plugin in opencode.jsonc, keep it out of plugins/.
 - [Copy and Quote markup](memory/opencode-copy-quote-markup.md): injected speakers rely on app markup (2.5.1); act on pointerdown.
 - [Question form](memory/opencode-question-form.md): questions are forms (form.created, kind "question", "(Recommended)" label); question box markup.

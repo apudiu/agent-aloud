@@ -23,11 +23,17 @@ export const Speak = Rpc.define({
   methods: {
     status: { input: empty, output: state },
     stop: { input: empty, output: empty },
-    // Speaks text the user picked, such as a selection in the timeline. `key` comes back in the state.
+    // Speaks text the user picked, such as a selection in the timeline. `key` comes back in the state;
+    // `partID` names the reply part it comes from, so an update keeps its voice.
     say: {
       input: {
         type: "object",
-        properties: { text: { type: "string" }, sessionID: { type: "string" }, key: { type: "string" } },
+        properties: {
+          text: { type: "string" },
+          sessionID: { type: "string" },
+          key: { type: "string" },
+          partID: { type: "string" },
+        },
         required: ["text"],
         additionalProperties: false,
       },
@@ -146,12 +152,81 @@ export const Speak = Rpc.define({
           finishParagraph: { type: "boolean" },
           speed: { type: "number" },
           voice: { type: "string" },
+          secondaryVoice: { type: "string" },
+          secondarySpeed: { type: "number" },
           selectionButton: { type: "boolean" },
           replyButton: { type: "boolean" },
           answerButton: { type: "boolean" },
         },
         additionalProperties: false,
       },
+    },
+    // The voices installed in the voices folder (shown with ~), for the Speech page.
+    voices: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { voices: { type: "array", items: { type: "string" } }, voicesDir: { type: "string" } },
+        required: ["voices", "voicesDir"],
+        additionalProperties: false,
+      },
+    },
+    // The primary voice (READ-012); only installed voices are saved.
+    voice: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { voice: { type: "string" } },
+        required: ["voice"],
+        additionalProperties: false,
+      },
+    },
+    setVoice: {
+      input: {
+        type: "object",
+        properties: { voice: { type: "string" } },
+        required: ["voice"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
+    // The voice for updates (READ-026); "" means the same as primary.
+    secondaryVoice: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { secondaryVoice: { type: "string" } },
+        required: ["secondaryVoice"],
+        additionalProperties: false,
+      },
+    },
+    setSecondaryVoice: {
+      input: {
+        type: "object",
+        properties: { secondaryVoice: { type: "string" } },
+        required: ["secondaryVoice"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
+    // The updates' speed preset (READ-031); 0 means the same as the primary speed.
+    secondarySpeed: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { secondarySpeed: { type: "number" } },
+        required: ["secondarySpeed"],
+        additionalProperties: false,
+      },
+    },
+    setSecondarySpeed: {
+      input: {
+        type: "object",
+        properties: { secondarySpeed: { type: "number" } },
+        required: ["secondarySpeed"],
+        additionalProperties: false,
+      },
+      output: empty,
     },
     // Each desktop window reports the sessions it has open, so automatic reading can skip background ones.
     openSessions: {

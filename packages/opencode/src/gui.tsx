@@ -58,8 +58,21 @@ export default Plugin.define({
       "settings.finish": "Finish the paragraph first",
       "settings.finish.description":
         "When a new model message stops a reading, finish the current paragraph before switching. Off stops at once. Either way, the new message starts after half a second of silence.",
-      "settings.speed": "Speed",
+      "settings.speed": "Primary voice speed",
       "settings.speed.description": "Applies from the next reading. Above 2x, ffmpeg speeds the voice up further.",
+      "settings.voice": "Primary voice",
+      "settings.voice.description": "Reads final replies, questions and anything else that isn't an update.",
+      "settings.secondary": "Secondary voice",
+      "settings.secondary.description":
+        "Reads the agent's progress updates: the messages it writes before using a tool. Same as primary reads everything in one voice.",
+      "settings.secondary.same": "Same as primary",
+      "settings.secondarySpeed": "Secondary voice speed",
+      "settings.secondarySpeed.description": "Applies to updates. Voices differ in pace, so this can make them match.",
+      "settings.voices": "More voices",
+      "settings.voices.listen": "Listen to voices and find their names at",
+      "settings.voices.download": "Download the voice's .onnx and .onnx.json files from",
+      "settings.voices.into": "into",
+      "settings.voices.reopen": "then reopen this page.",
       "settings.selection": "Speaker on text selection",
       "settings.selection.description": "Show a speaker button next to Quote when you select text in a session.",
       "settings.reply": "Speaker under replies",
@@ -153,16 +166,31 @@ export default Plugin.define({
       },
     )
 
+    // The reply part a selection starts in, so an update keeps its voice (READ-028).
+    const selectionPart = () => {
+      const selection = window.getSelection()
+      if (!selection?.rangeCount) return undefined
+      const node = selection.getRangeAt(0).startContainer
+      const element = node instanceof Element ? node : node.parentElement
+      return element?.closest("[data-timeline-part-id]")?.getAttribute("data-timeline-part-id") ?? undefined
+    }
+
     // Opening the palette moves focus to its input and collapses the page selection, so keep the
     // last non-empty one until the user deselects outside a text field.
     let lastSelection = ""
+    let lastSelectionPart: string | undefined
     document.addEventListener(
       "selectionchange",
       () => {
         const text = window.getSelection()?.toString().trim() ?? ""
         const editing = document.activeElement?.matches("input, textarea, [contenteditable]") ?? false
-        if (text) lastSelection = text
-        else if (!editing) lastSelection = ""
+        if (text) {
+          lastSelection = text
+          lastSelectionPart = selectionPart()
+        } else if (!editing) {
+          lastSelection = ""
+          lastSelectionPart = undefined
+        }
       },
       { signal: ctx.signal },
     )
@@ -184,12 +212,14 @@ export default Plugin.define({
               void speak(session).stop({}, location)
               return
             }
-            const text = window.getSelection()?.toString().trim() || lastSelection
+            const live = window.getSelection()?.toString().trim()
+            const text = live || lastSelection
             if (!text) {
               ctx.toast.show({ title: ctx.t("selection.empty") })
               return
             }
-            void speak(session).say({ text, sessionID: session.id }, location)
+            const partID = live ? selectionPart() : lastSelectionPart
+            void speak(session).say({ text, sessionID: session.id, ...(partID ? { partID } : {}) }, location)
           },
         }
       },
@@ -219,6 +249,7 @@ export default Plugin.define({
     ctx.signal.addEventListener("abort", () => button.remove())
 
     let buttonText = ""
+    let buttonPart: string | undefined
     createEffect(() => {
       const active = state().speaking
       button.innerHTML = active ? speaking : speaker
@@ -242,6 +273,7 @@ export default Plugin.define({
         return
       }
       buttonText = text
+      buttonPart = selectionPart()
       // Sit right after the app's Quote pill when it's showing (found by its label, so English only);
       // otherwise after the end of the selection.
       const quote = [...document.querySelectorAll("button")].find(
@@ -272,7 +304,10 @@ export default Plugin.define({
         if (!session) return
         const location = { location: { directory: session.directory } }
         if (state().speaking) void ctx.client.rpc(Speak).stop({}, location)
-        else if (buttonText) void ctx.client.rpc(Speak).say({ text: buttonText, sessionID: session.id }, location)
+        else if (buttonText) {
+          const part = buttonPart ? { partID: buttonPart } : {}
+          void ctx.client.rpc(Speak).say({ text: buttonText, sessionID: session.id, ...part }, location)
+        }
       },
       { signal: ctx.signal },
     )
@@ -314,8 +349,11 @@ export default Plugin.define({
       if (isReading(key)) void ctx.client.rpc(Speak).stop({}, location)
       else void start(ctx.client.rpc(Speak), session.id, location)
     }
-    const sayOrStop = (key: string, text: () => string) =>
-      readOrStop(key, (rpc, sessionID, location) => rpc.say({ text: text(), sessionID, key }, location))
+    const sayOrStop = (key: string, text: () => string, partID?: () => string | undefined) =>
+      readOrStop(key, (rpc, sessionID, location) => {
+        const part = partID?.()
+        return rpc.say({ text: text(), sessionID, key, ...(part ? { partID: part } : {}) }, location)
+      })
     const removeInjected = (kind: "reply" | "answer") => {
       for (const el of injected.keys()) {
         if (el.dataset.speakButton !== kind) continue
@@ -338,7 +376,13 @@ export default Plugin.define({
         el.dataset.speakIdle = ctx.t("replay")
         const key = () => `part:${part.getAttribute("data-timeline-part-id") ?? ""}`
         el.addEventListener("mousedown", (event) => event.preventDefault())
-        el.addEventListener("click", () => sayOrStop(key(), () => partText(part)))
+        el.addEventListener("click", () =>
+          sayOrStop(
+            key(),
+            () => partText(part),
+            () => part.getAttribute("data-timeline-part-id") ?? undefined,
+          ),
+        )
         // After the copy button's tooltip trigger, which wraps the button.
         const anchor = copyButton.closest("[data-slot=text-part-copy-wrapper] > *") ?? copyButton
         anchor.after(el)
@@ -619,6 +663,75 @@ export default Plugin.define({
         setSpeed(value)
         void ctx.client.rpc(Speak).setSpeed({ speed: Number(value) }, anyLocation())
       }
+      // SET-010, SET-011: installed voices only. The app's Select shows "" as no choice, so "Same as
+      // primary" (the server's "") uses a value no voice can have: voice names never contain "/".
+      const SAME = "/same"
+      const [voices, setVoices] = createSignal<string[]>([])
+      const [voicesDir, setVoicesDir] = createSignal("")
+      const [voice, setVoice] = createSignal<string>()
+      const [secondary, setSecondary] = createSignal<string>(SAME)
+      reload(() => {
+        const rpc = ctx.client.rpc(Speak)
+        void rpc
+          .voices({}, anyLocation())
+          .then((value) => {
+            const result = value as { voices: string[]; voicesDir: string }
+            setVoices(result.voices)
+            setVoicesDir(result.voicesDir)
+          })
+          .catch(() => {})
+        void rpc
+          .voice({}, anyLocation())
+          .then((value) => setVoice((value as { voice: string }).voice))
+          .catch(() => {})
+        void rpc
+          .secondaryVoice({}, anyLocation())
+          .then((value) => setSecondary((value as { secondaryVoice: string }).secondaryVoice || SAME))
+          .catch(() => {})
+      })
+      const chooseVoice = (value: string) => {
+        setVoice(value)
+        void ctx.client.rpc(Speak).setVoice({ voice: value }, anyLocation())
+        if (secondary() === value) chooseSecondary(SAME)
+      }
+      // READ-031, SET-013: the server's 0 is "Same as primary".
+      const [secondarySpeed, setSecondarySpeed] = createSignal<string>(SAME)
+      reload(() =>
+        void ctx.client
+          .rpc(Speak)
+          .secondarySpeed({}, anyLocation())
+          .then((value) => {
+            const result = value as { secondarySpeed: number }
+            setSecondarySpeed(result.secondarySpeed ? String(result.secondarySpeed) : SAME)
+          })
+          .catch(() => {}),
+      )
+      const chooseSecondarySpeed = (value: string) => {
+        setSecondarySpeed(value)
+        const secondarySpeed = value === SAME ? 0 : Number(value)
+        void ctx.client.rpc(Speak).setSecondarySpeed({ secondarySpeed }, anyLocation())
+      }
+      const chooseSecondary = (value: string) => {
+        setSecondary(value)
+        void ctx.client.rpc(Speak).setSecondaryVoice({ secondaryVoice: value === SAME ? "" : value }, anyLocation())
+      }
+      // Lists the current voice even when the folder can't be read, so the select never shows blank.
+      const voiceOptions = () => {
+        const names = voices()
+        const current = voice()
+        return (current && !names.includes(current) ? [current, ...names] : names).map((name) => ({ value: name, label: name }))
+      }
+      const link = (url: string) => (
+        <a
+          href={url}
+          onClick={(event) => {
+            event.preventDefault()
+            ctx.system.openExternal(url)
+          }}
+        >
+          {url.replace(/^https:\/\//, "")}
+        </a>
+      )
       return (
         <ctx.ui.SettingsLayout title={ctx.t("settings.title")} description={ctx.t("settings.description")}>
           <ctx.ui.SettingsSection>
@@ -666,6 +779,18 @@ export default Plugin.define({
               />
             </ctx.ui.SettingsRow>
             <ctx.ui.SettingsRow
+              id="voice"
+              title={ctx.t("settings.voice")}
+              description={ctx.t("settings.voice.description")}
+            >
+              <ctx.ui.Select
+                label={ctx.t("settings.voice")}
+                options={voiceOptions()}
+                value={voice()}
+                onChange={chooseVoice}
+              />
+            </ctx.ui.SettingsRow>
+            <ctx.ui.SettingsRow
               id="speed"
               title={ctx.t("settings.speed")}
               description={ctx.t("settings.speed.description")}
@@ -677,6 +802,49 @@ export default Plugin.define({
                 onChange={choose}
               />
             </ctx.ui.SettingsRow>
+            <ctx.ui.SettingsRow
+              id="secondaryVoice"
+              title={ctx.t("settings.secondary")}
+              description={ctx.t("settings.secondary.description")}
+            >
+              <ctx.ui.Select
+                label={ctx.t("settings.secondary")}
+                options={[
+                  { value: SAME, label: ctx.t("settings.secondary.same") },
+                  ...[...new Set([...voices(), secondary()])]
+                    .filter((name) => name !== SAME && name !== voice())
+                    .map((name) => ({ value: name, label: name })),
+                ]}
+                value={secondary()}
+                onChange={chooseSecondary}
+              />
+            </ctx.ui.SettingsRow>
+            <ctx.ui.SettingsRow
+              id="secondarySpeed"
+              title={ctx.t("settings.secondarySpeed")}
+              description={ctx.t("settings.secondarySpeed.description")}
+            >
+              <ctx.ui.Select
+                label={ctx.t("settings.secondarySpeed")}
+                options={[
+                  { value: SAME, label: ctx.t("settings.secondary.same") },
+                  ...speeds().map((s) => ({ value: String(s), label: `${s}x` })),
+                ]}
+                value={secondarySpeed()}
+                onChange={chooseSecondarySpeed}
+              />
+            </ctx.ui.SettingsRow>
+            <ctx.ui.SettingsRow
+              id="voices"
+              title={ctx.t("settings.voices")}
+              description={
+                <>
+                  {ctx.t("settings.voices.listen")} {link("https://rhasspy.github.io/piper-samples")}.{" "}
+                  {ctx.t("settings.voices.download")} {link("https://huggingface.co/rhasspy/piper-voices")}{" "}
+                  {ctx.t("settings.voices.into")} {voicesDir()}, {ctx.t("settings.voices.reopen")}
+                </>
+              }
+            />
             <ctx.ui.SettingsRow
               id="selection"
               title={ctx.t("settings.selection")}
@@ -758,7 +926,11 @@ export default Plugin.define({
           { id: "mode", title: ctx.t("settings.mode"), keywords: "speech mode read aloud paragraph full every message" },
           { id: "interrupt", title: ctx.t("settings.interrupt"), keywords: "speech stop interrupt cut off queue" },
           { id: "finish", title: ctx.t("settings.finish"), keywords: "speech paragraph finish stop switch pause" },
+          { id: "voice", title: ctx.t("settings.voice"), keywords: "speech voice piper primary final reply" },
           { id: "speed", title: ctx.t("settings.speed"), keywords: "speech voice speak read aloud rate fast" },
+          { id: "secondaryVoice", title: ctx.t("settings.secondary"), keywords: "speech voice piper secondary updates progress" },
+          { id: "secondarySpeed", title: ctx.t("settings.secondarySpeed"), keywords: "speech voice secondary updates speed rate pace" },
+          { id: "voices", title: ctx.t("settings.voices"), keywords: "speech voice piper download install samples" },
           { id: "selection", title: ctx.t("settings.selection"), keywords: "speech speaker selection select quote" },
           { id: "reply", title: ctx.t("settings.reply"), keywords: "speech speaker reply response copy" },
           { id: "answer", title: ctx.t("settings.answer"), keywords: "speech speaker question answer option" },
