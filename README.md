@@ -18,6 +18,17 @@ planned.
   current paragraph to finish.
 - Per-project overrides in a commented `.speak.jsonc` at the project root.
 
+## Talk and listen
+
+agent-aloud covers listening. For speaking, pair it with a dictation tool: you say your prompt, the
+agent works, and you hear its reply, without typing or reading. For example
+[Hex](https://anoma.ly/hex/), a free, open-source (MIT) dictation app that runs offline: hold a key,
+speak, and it types what you said into the prompt. With both, your voice and the agent's replies never
+leave your machine.
+
+> agent-aloud is not affiliated with, partnered with or endorsed by Hex or its makers. It's named here
+> only because the author uses it; any dictation tool works the same way.
+
 ## Requirements
 
 - Linux with PipeWire (`pw-play`)
