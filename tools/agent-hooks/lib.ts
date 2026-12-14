@@ -47,8 +47,9 @@ function taskFiles(dir: string): TaskFile[] {
 export const inProgressTasks = (root = ROOT) =>
   taskFiles(join(root, "tasks")).filter((task) => task.status === "in progress")
 
-// Highest T-NNN anywhere it can appear (task files in every worktree, the changelog, git history) + 1,
-// so a shipped and deleted task's ID is never handed out again.
+// Highest T-NNN anywhere it can appear (task files in every worktree, the dashboard with its `Highest task
+// ID` counter, the changelog, git history) + 1, so a shipped and deleted task's ID is never handed out
+// again, even before its commit lands.
 export function nextTaskId(): string {
   const seen = new Set<number>()
   const add = (text: string) => {
@@ -77,6 +78,8 @@ export function taskWarnings(root = ROOT): string[] {
   const rows = [...dashboard.matchAll(/^\|\s*(T-\d{3})\s*\|/gm)].map((match) => match[1]!)
 
   if (!dashboard) return ["tasks/progress.md is missing"]
+  const highest = Number(dashboard.match(/^Highest task ID: T-(\d{3})\b/m)?.[1] ?? 0)
+  if (!highest) warnings.push("tasks/progress.md has no `Highest task ID: T-NNN` line")
   if (lines(dashboard).length > DASHBOARD_CAP)
     warnings.push(`tasks/progress.md has ${lines(dashboard).length} lines (cap ~${DASHBOARD_CAP}): prune it`)
   const now = dashboard.split(/^## Now\s*$/m)[1]?.split(/^## /m)[0] ?? ""
@@ -91,6 +94,8 @@ export function taskWarnings(root = ROOT): string[] {
     if (!STATUSES.includes(task.status))
       warnings.push(`${task.file}: status "${task.status}" is not one of ${STATUSES.join(" | ")}`)
     if (!rows.includes(task.id)) warnings.push(`${task.file} has no dashboard row`)
+    if (highest && Number(task.id.slice(2)) > highest)
+      warnings.push(`${task.file} is above Highest task ID T-${String(highest).padStart(3, "0")}; update tasks/progress.md`)
     if (task.lineCount > TASK_CAP) warnings.push(`${task.file} has ${task.lineCount} lines (cap ${TASK_CAP})`)
     if (task.status === "in progress" && task.updated) {
       const age = (Date.parse(today()) - Date.parse(task.updated)) / 86_400_000
@@ -101,6 +106,28 @@ export function taskWarnings(root = ROOT): string[] {
   for (const match of dashboard.matchAll(/\]\(\.\/([^)]+)\)/g))
     if (!existsSync(join(root, "tasks", match[1]!))) warnings.push(`dashboard links to missing ${match[1]}`)
   return warnings
+}
+
+// Uncommitted requirement changes (a `git diff` of prd/) whose Source or Status lines cite more than one
+// task: their IDs interleave, so the tasks can't be committed apart. IDs a changed line already cited
+// don't count.
+export function mixedTaskWarning(diff: string): string | undefined {
+  const cited = (sign: string) =>
+    new Set(
+      diff
+        .split("\n")
+        .filter((line) => line.startsWith(`${sign}| Source |`) || line.startsWith(`${sign}| Status |`))
+        .flatMap((line) => [...line.matchAll(/\bT-\d{3}\b/g)].map((match) => match[0])),
+    )
+  const removed = cited("-")
+  const added = [...cited("+")].filter((id) => !removed.has(id)).sort()
+  if (added.length < 2) return undefined
+  return `uncommitted requirements cite ${added.join(", ")}: commit one task before the next takes IDs (AGENTS.md)`
+}
+
+export const uncommittedWarnings = (): string[] => {
+  const warning = mixedTaskWarning(git(["diff", "HEAD", "--", "prd"]))
+  return warning ? [warning] : []
 }
 
 // PRD ID registry checks (errors): IDs are never reused, so every number up to the registry's highest
@@ -182,7 +209,7 @@ export function sessionBrief(): string {
   const memory = lines(read(join(ROOT, "MEMORY.md")))
     .filter((line) => line.startsWith("- ["))
     .map((line) => `  ${line.match(/^- \[([^\]]+)\]/)?.[1]}`)
-  const warnings = [...taskWarnings(), ...prdErrors()]
+  const warnings = [...taskWarnings(), ...uncommittedWarnings(), ...prdErrors()]
   return [
     "# agent-aloud session brief",
     "Read tasks/progress.md, MEMORY.md and the relevant task file in full before working (AGENTS.md).",

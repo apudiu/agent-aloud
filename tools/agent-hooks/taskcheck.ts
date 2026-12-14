@@ -1,8 +1,8 @@
 // Task and PRD lint. Task findings are warnings; PRD ID registry findings are errors (exit 1).
 // Usage: bun tools/agent-hooks/taskcheck.ts
-import { nextTaskId, prdErrors, taskWarnings } from "./lib.ts"
+import { nextTaskId, prdErrors, taskWarnings, uncommittedWarnings } from "./lib.ts"
 
-const warnings = taskWarnings()
+const warnings = [...taskWarnings(), ...uncommittedWarnings()]
 const errors = prdErrors()
 for (const warning of warnings) console.log(`warning: ${warning}`)
 for (const error of errors) console.log(`error: ${error}`)

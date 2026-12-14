@@ -13,6 +13,14 @@ hooks are thin wrappers. Every hook is warn-only and never blocks.
 registry findings (duplicates, gaps, IDs above `prd/README.md`'s registry, unknown prefixes) are errors
 and exit 1.
 
+ID discipline (`AGENTS.md` → Tasks):
+
+- The next free task ID is the highest T-NNN in task files, the dashboard (including its
+  `Highest task ID` line), the changelog and git history, plus one. The counter keeps an ID taken even
+  when its task file is deleted before the commit lands; a task file above it is a warning.
+- Uncommitted `prd/` changes whose Source or Status lines cite more than one task are a warning: their
+  IDs are interleaving, so commit one task before the next takes IDs.
+
 ## Notes
 
 - Implementation paths are `packages/**` and `tools/**`, except `*.md`.

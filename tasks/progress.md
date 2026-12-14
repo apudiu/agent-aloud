@@ -5,6 +5,8 @@ Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next 
 
 _Last updated: 2026-12-14_
 
+Highest task ID: T-007 (bump it when you take an ID; the lint reads it)
+
 ## Now
 
 Replace-only snapshot, at most 8 bullets.

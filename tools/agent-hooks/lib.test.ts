@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { isImplementationPath, prdErrors, ROOT, taskWarnings } from "./lib.ts"
+import { isImplementationPath, mixedTaskWarning, prdErrors, ROOT, taskWarnings } from "./lib.ts"
 
 const dirs: string[] = []
 const repo = (files: Record<string, string>) => {
@@ -54,7 +54,9 @@ describe("PRD ID registry", () => {
 })
 
 describe("task lint", () => {
-  const dashboard = (rows: string) => `# Progress dashboard
+  const dashboard = (rows: string, highest = "T-001") => `# Progress dashboard
+
+Highest task ID: ${highest}
 
 ## Now
 
@@ -87,6 +89,37 @@ ${rows}
       "dashboard row T-002 has no task file",
       "dashboard links to missing T-002-ghost.md",
     ])
+  })
+
+  test("warns on a task above the Highest task ID counter, and on a missing counter", () => {
+    const dir = repo({
+      "tasks/progress.md": dashboard("| T-002 | test | in progress | @x | [T-002-test.md](./T-002-test.md) |"),
+      "tasks/T-002-test.md": task("in progress"),
+    })
+    expect(taskWarnings(dir)).toEqual(["T-002-test.md is above Highest task ID T-001; update tasks/progress.md"])
+    const bare = repo({ "tasks/progress.md": dashboard("").replace("Highest task ID: T-001\n", "") })
+    expect(taskWarnings(bare)).toEqual(["tasks/progress.md has no `Highest task ID: T-NNN` line"])
+  })
+
+  test("this repo's counter covers every task file", () => {
+    expect(taskWarnings(ROOT).filter((warning) => warning.includes("Highest task ID"))).toEqual([])
+  })
+})
+
+describe("uncommitted requirements from several tasks", () => {
+  test("one task's requirements are fine", () => {
+    expect(mixedTaskWarning("+| Source | User, 2026-12-14, T-004 |\n+| Status | Retired: x (T-004); replaced by READ-024 |")).toBeUndefined()
+  })
+
+  test("two tasks' requirements together are flagged", () => {
+    expect(mixedTaskWarning("+| Source | User, 2026-12-14, T-005 |\n+| Source | User, 2026-12-14, T-004 |")).toBe(
+      "uncommitted requirements cite T-004, T-005: commit one task before the next takes IDs (AGENTS.md)",
+    )
+  })
+
+  test("a task a changed line already cited doesn't count", () => {
+    const diff = "-| Source | User, 2026-12-14, T-001 |\n+| Source | User, 2026-12-14, T-001; more, T-004 |"
+    expect(mixedTaskWarning(diff)).toBeUndefined()
   })
 })
 

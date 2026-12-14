@@ -74,11 +74,16 @@ Questions to the user, in chat or a question tool: number them (1, 2, …) and l
 - `tasks/progress.md`: dashboard (Now snapshot ≤ 8 bullets, replace-only; active table; backlog;
   deferred; notes). Cap ~80 lines.
 - `tasks/T-NNN-<slug>.md`: one per task, from `tasks/_TEMPLATE.md`, cap 300 lines. Take the ID the lint
-  prints. Status words: `planned | in progress | blocked | in review | deferred`.
+  prints and set `Highest task ID` in the dashboard to it. Status words: `planned | in progress |
+  blocked | in review | deferred`.
+- One task uncommitted at a time: before new work takes a task or PRD ID while another task's changes
+  are uncommitted, ask the user to commit that task first. Follow-up work on a task once a later task
+  exists is a new task, not a reopen. Otherwise IDs interleave and the tasks can't be committed apart.
 - Session start: read `tasks/progress.md`, `MEMORY.md`, then the relevant task file in full.
 - Keep Current state and the checklist accurate; bump `Updated` and the dashboard date.
 - Ship: add an entry under Unreleased in `CHANGELOG.md` for user-facing changes, move durable facts to
-  `memory/` and decisions to `docs/decisions/`, then delete the task file and its row.
+  `memory/` and decisions to `docs/decisions/`, then delete the task file and its row in the commit
+  that ships it, never before.
 
 ## Knowledge
 
