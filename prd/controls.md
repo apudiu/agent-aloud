@@ -15,7 +15,7 @@ agent-aloud shall offer under `/speak` only frequently used actions: `on`, `off`
 |---|---|
 | Rationale | Rarely changed settings belong on the Settings page and in the project file |
 | Priority | Must |
-| Status | Verified |
+| Status | Retired: `reset` added (T-006); replaced by CTL-012 |
 | Source | User, 2026-12-14 |
 | Verification | Inspection: the command's subcommands |
 
@@ -149,3 +149,31 @@ stops on a second click, without choosing the answer.
 | Status | Implemented |
 | Source | User, 2026-12-14, T-004 |
 | Verification | Demonstration: not yet checked on screen |
+
+### CTL-012 · `/speak` holds frequent actions only
+
+agent-aloud shall offer under `/speak` only frequently used actions: `on`, `off`, `again`, `stop`,
+`init`, `reset`, `speed <preset>`, `mode first|full|all`, and bare `/speak` (whether reading is on here).
+
+| Attribute | Value |
+|---|---|
+| Rationale | Rarely changed settings belong on the Settings page and in the project file |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-14 (CTL-001); `reset`, User, 2026-12-14, T-006 |
+| Verification | Inspection: the command's subcommands |
+
+### CTL-013 · Reset settings
+
+When the user runs `/speak reset`, agent-aloud shall set the app settings and the desktop speaker-button
+switches to their defaults, keep the projects reading is on for and the Piper paths, leave the project
+file unchanged, and say "Settings are back to their defaults.", adding that the project file still
+overrides some of them when it sets any.
+
+| Attribute | Value |
+|---|---|
+| Rationale | One step back to a known state after experimenting with settings |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-14, T-006 |
+| Verification | Test: reset rewrote the settings file and kept opt-ins; Demonstration: values and switches back to defaults on screen, checked by the user |

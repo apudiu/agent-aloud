@@ -100,6 +100,7 @@ leave your machine.
 | `/speak speed 1.4` | Set the speed: 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2, 2.5, 3 or 4 |
 | `/speak mode first\|full\|all` | Choose what is read automatically |
 | `/speak init` | Create a commented `.speak.jsonc` for this project |
+| `/speak reset` | Put the settings back to their defaults; projects reading is on for stay on |
 | `/speak` | Say whether reading is on here |
 
 `/speak` confirms by voice and adds nothing to the chat.

@@ -1,7 +1,7 @@
 // Reads replies aloud with Piper in opted-in projects: the final reply's first paragraph, all of it, or
 // every message as it is written (the `mode` setting). Questions the agent asks are read in every mode.
 // Settings and the opted-in project list live in ~/.config/opencode/speak.json;
-// `/speak on|off|again|stop|status|speed <preset>|mode first|full|all|init`, and a Speech page in the
+// `/speak on|off|again|stop|status|speed <preset>|mode first|full|all|init|reset`, and a Speech page in the
 // desktop app's Settings.
 // The desktop part (src/gui.tsx) adds a session header button that runs `/speak again`, and stops
 // playback through the Speak RPC (rpc.ts) while that session's reply is being read.
@@ -182,6 +182,13 @@ function setSpeed(speed: number): boolean {
   return true
 }
 
+// `/speak reset` (CTL-013): every app setting back to its default, except the opted-in projects and
+// the Piper paths, which are about the machine rather than taste.
+function resetConfig() {
+  const { projects, piper, voicesDir } = readConfig()
+  writeConfig({ ...DEFAULTS, projects, piper, voicesDir })
+}
+
 const MODE_NAMES: Record<Mode, string> = {
   first: "Reading the first paragraph of the final reply.",
   full: "Reading the full final reply.",
@@ -202,7 +209,8 @@ function setMode(mode: string): boolean {
 
 // The server loads one plugin instance per location, all in one process: share the player, its
 // state and the seen-event set so a reply is spoken once and only one voice plays at a time.
-type Emit = (state: SpeakState) => Promise<void>
+// Sends an RPC event (rpc.ts) to the desktop app.
+type Emit = (name: "changed" | "reset", data: object) => Promise<void>
 const shared: {
   player?: ChildProcess[]
   // Live messages waiting for the current one to finish ("all" mode).
@@ -217,7 +225,7 @@ const shared: {
   closedForms: Set<string>
   state: SpeakState
   seen: Set<string>
-  emitters: Set<Emit>
+  senders: Set<Emit>
 } = ((globalThis as any).__speakPlugin ??= {})
 shared.queue ??= []
 shared.windows ??= new Map()
@@ -235,16 +243,20 @@ function openInApp(sessionID: string): boolean {
   return false
 }
 shared.seen ??= new Set()
-shared.emitters ??= new Set()
+shared.senders ??= new Set()
 shared.state ??= { speaking: false }
 
-// One `changed` event per change is enough: desktop clients receive RPC events from every location.
-function setState(state: SpeakState) {
-  shared.state = state
-  for (const emit of shared.emitters) {
-    emit(state).catch(() => shared.emitters.delete(emit))
+// One event is enough: desktop clients receive RPC events from every location.
+function send(name: "changed" | "reset", data: object) {
+  for (const emit of shared.senders) {
+    emit(name, data).catch(() => shared.senders.delete(emit))
     break
   }
+}
+
+function setState(state: SpeakState) {
+  shared.state = state
+  send("changed", state)
 }
 
 // Silence before a message that cut in on another one.
@@ -528,7 +540,8 @@ export default {
     await ctx.command.transform((editor: any) => {
       editor.add({
         name: "speak",
-        description: "Read replies aloud in this project: on, off, again, stop, status, speed <1-4>, mode first|full|all, init",
+        description:
+          "Read replies aloud in this project: on, off, again, stop, status, speed <1-4>, mode first|full|all, init, reset",
         execute: async ({ sessionID, prompt }: any) => {
           const arg = String(prompt?.text ?? "").trim().toLowerCase()
           const config = readConfig()
@@ -575,6 +588,16 @@ export default {
             else speak(`Speech is ${arg} for this project.`)
           } else if (arg === "stop") {
             stop()
+          } else if (arg === "reset") {
+            resetConfig()
+            // The speaker switches live in the desktop app's stores; it resets them on this event.
+            send("reset", {})
+            // `enabled` isn't a setting reset touches, so it doesn't count as overriding one.
+            speak(
+              Object.keys(now.file).some((key) => key !== "enabled")
+                ? "Settings are back to their defaults. This project's speak file still overrides some of them."
+                : "Settings are back to their defaults.",
+            )
           } else {
             speak(optedIn() ? "Speech is on for this project." : "Speech is off for this project.")
           }
@@ -637,8 +660,8 @@ export default {
         return {}
       },
     })
-    const emit: Emit = (state) => rpc.events.emit("changed", state)
-    shared.emitters.add(emit)
+    const emit: Emit = (name, data) => rpc.events.emit(name, data)
+    shared.senders.add(emit)
 
     const controller = new AbortController()
     void (async () => {
@@ -719,7 +742,7 @@ export default {
     // Playback lives in the shared state, not this instance, so a reload doesn't cut a reading off (READ-019).
     return () => {
       controller.abort()
-      shared.emitters.delete(emit)
+      shared.senders.delete(emit)
       void rpc.dispose()
     }
   },

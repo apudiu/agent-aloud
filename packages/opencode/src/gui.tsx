@@ -107,6 +107,19 @@ export default Plugin.define({
       signal: ctx.signal,
     })
 
+    // `/speak reset` (CTL-013): the speaker switches live here, out of the server's reach.
+    const [resets, setResets] = createSignal(0)
+    ctx.client.rpc(Speak).events.on(
+      "reset",
+      () => {
+        ctx.stores.prefs.set({ selectionButton: true })
+        ctx.stores.reply.set({ enabled: true })
+        ctx.stores.answers.set({ enabled: true })
+        setResets((count) => count + 1)
+      },
+      { signal: ctx.signal },
+    )
+
     const refresh = (session: SessionLike) =>
       void speak(session)
         .status({}, { location: { directory: session.directory } })
@@ -452,10 +465,16 @@ export default Plugin.define({
     window.addEventListener("beforeunload", () => report([]), { signal: ctx.signal })
 
     const SpeechSettings = () => {
+      // Each value is read from the server on open and again after `/speak reset`.
+      const reload = (load: () => void) =>
+        createEffect(() => {
+          resets()
+          untrack(load)
+        })
       const [speed, setSpeed] = createSignal<string>()
       const [speeds, setSpeeds] = createSignal<number[]>([])
       const [openOnly, setOpenOnly] = createSignal(true)
-      onMount(() =>
+      reload(() =>
         void ctx.client
           .rpc(Speak)
           .openOnly({}, anyLocation())
@@ -470,7 +489,7 @@ export default Plugin.define({
         void ctx.client.rpc(Speak).setOpenOnly({ openOnly: checked }, anyLocation())
       }
       const [announce, setAnnounce] = createSignal(true)
-      onMount(() =>
+      reload(() =>
         void ctx.client
           .rpc(Speak)
           .announceQuestions({}, anyLocation())
@@ -486,7 +505,7 @@ export default Plugin.define({
       }
       type Interrupt = "both" | "model" | "user" | "never"
       const [interrupt, setInterrupt] = createSignal<Interrupt>()
-      onMount(() =>
+      reload(() =>
         void ctx.client
           .rpc(Speak)
           .interrupt({}, anyLocation())
@@ -501,7 +520,7 @@ export default Plugin.define({
         void ctx.client.rpc(Speak).setInterrupt({ interrupt: value }, anyLocation())
       }
       const [finish, setFinish] = createSignal(false)
-      onMount(() =>
+      reload(() =>
         void ctx.client
           .rpc(Speak)
           .finishParagraph({}, anyLocation())
@@ -516,7 +535,7 @@ export default Plugin.define({
         void ctx.client.rpc(Speak).setFinishParagraph({ finishParagraph: checked }, anyLocation())
       }
       const [mode, setMode] = createSignal<"first" | "full" | "all">()
-      onMount(() =>
+      reload(() =>
         void ctx.client
           .rpc(Speak)
           .mode({}, anyLocation())
@@ -530,7 +549,7 @@ export default Plugin.define({
         setMode(value)
         void ctx.client.rpc(Speak).setMode({ mode: value }, anyLocation())
       }
-      onMount(() =>
+      reload(() =>
         void ctx.client
           .rpc(Speak)
           .speed({}, anyLocation())

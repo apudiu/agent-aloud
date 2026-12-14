@@ -18,6 +18,7 @@ All notable changes to agent-aloud. The format follows
   waits for the current paragraph.
 - Only the session on screen reads automatically.
 - Per-project overrides in a commented `.speak.jsonc`, created with `/speak init`.
+- `/speak reset` puts the settings back to their defaults.
 - Settings > Speech page in the OpenCode desktop app. Out of the box it reads every message as it's
   written, at 1.4x, and a new model message cuts in at once.
 - Questions the agent asks are read aloud with their recommended answer, and each answer has a speaker

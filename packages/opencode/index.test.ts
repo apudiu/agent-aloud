@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test"
 import { EventEmitter } from "node:events"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { PassThrough } from "node:stream"
@@ -180,7 +180,9 @@ describe("question playback", () => {
     ["ses_other", { id: "ses_other", projectID: "prj_2", title: "Other project" }],
   ])
   const states: { speaking: boolean; key?: string }[] = []
+  const sent: string[] = []
   let rpc: any
+  let command: any
   let dispose: () => void
 
   // The plugin's event stream: events pushed here are handled in order.
@@ -224,11 +226,15 @@ describe("question playback", () => {
         get: async ({ sessionID }: { sessionID: string }) => ({ data: sessions.get(sessionID) }),
         context: async () => ({ data: [] }),
       },
-      command: { transform: async () => {} },
+      command: { transform: async (edit: any) => edit({ add: (spec: unknown) => (command = spec) }) },
       rpc: {
         register: async (_contract: unknown, handlers: unknown) => {
           rpc = handlers
-          return { events: { emit: async (_name: string, state: any) => void states.push(state) }, dispose: async () => {} }
+          const emit = async (name: string, data: any) => {
+            sent.push(name)
+            if (name === "changed") states.push(data)
+          }
+          return { events: { emit }, dispose: async () => {} }
         },
       },
       event: { subscribe: () => stream },
@@ -240,6 +246,8 @@ describe("question playback", () => {
     writeSettings()
     spoken.length = 0
     states.length = 0
+    sent.length = 0
+    rmSync(join(root, PROJECT_FILE), { force: true })
   })
   afterAll(() => dispose())
 
@@ -281,6 +289,32 @@ describe("question playback", () => {
     expect((await rpc.speed()).speed).toBe(1.4)
     expect(await rpc.openOnly()).toEqual({ openOnly: true })
     expect(await rpc.announceQuestions()).toEqual({ announceQuestions: true })
+  })
+
+  // CTL-013
+  test("/speak reset restores the defaults but keeps opt-ins and Piper paths", async () => {
+    writeFileSync(configPath, JSON.stringify({ projects: [root], piper: "/opt/piper", speed: 3, mode: "first", openOnly: false }))
+    await command.execute({ sessionID: "ses_view", prompt: { text: "reset" } })
+    expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({
+      voice: "en_US-amy-medium",
+      piper: "/opt/piper",
+      voicesDir: join(home, ".local/share/piper/voices"),
+      speed: 1.4,
+      mode: "all",
+      interrupt: "model",
+      finishParagraph: false,
+      openOnly: true,
+      announceQuestions: true,
+      projects: [root],
+    })
+    expect(sent).toContain("reset")
+    expect(spoken).toEqual(["Settings are back to their defaults."])
+  })
+
+  test("/speak reset says when the project file still overrides a setting", async () => {
+    writeFileSync(join(root, PROJECT_FILE), `{ "enabled": true, "speed": 2 }`)
+    await command.execute({ sessionID: "ses_view", prompt: { text: "reset" } })
+    expect(spoken).toEqual(["Settings are back to their defaults. This project's speak file still overrides some of them."])
   })
 
   // READ-019

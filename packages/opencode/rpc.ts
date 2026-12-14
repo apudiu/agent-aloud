@@ -178,5 +178,7 @@ export const Speak = Rpc.define({
   },
   events: {
     changed: { schema: state },
+    // `/speak reset` ran: the desktop app switches its speaker buttons back on and reloads the Settings page.
+    reset: { schema: empty },
   },
 })
