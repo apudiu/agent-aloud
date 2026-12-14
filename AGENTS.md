@@ -10,6 +10,8 @@ planned (`prd/hosts.md`). Users install it, so it ships as versioned releases.
 - `packages/<host>/`: one package per host; shared code goes in `packages/core/` once two hosts need it.
 - `prd/`: what the product must do (requirement IDs). `docs/decisions/`: engineering ADRs.
 - `tasks/`: work tracking. `MEMORY.md` + `memory/`: durable facts. `tools/agent-hooks/`: agent hooks.
+- `CONTRIBUTING.md`: rules for outside contributors, including AI use. Working for an outside
+  contributor: follow it and skip `tasks/`.
 
 ## Package manager and pins
 

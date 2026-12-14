@@ -16,6 +16,7 @@ are planned.
 - [Configuration](#configuration): [app settings](#app-settings), [project settings](#project-settings)
 - [Tested with](#tested-with)
 - [Limits](#limits)
+- [Contributing](#contributing)
 - [Changelog](#changelog)
 - [License](#license)
 
@@ -173,6 +174,11 @@ Last checked 2026-12-14 (v0.5.0):
   English label.
 - Speed presets were timed for the Amy voice; other voices may run slightly faster or slower.
 - Linux only for now (`pw-play`).
+
+## Contributing
+
+Contributions are welcome, including AI-assisted ones: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Changelog
 
