@@ -23,7 +23,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-009 | Secondary voice for progress updates | in review | @apudiu | [T-009-update-voice.md](./T-009-update-voice.md) |
 
 ## Planned (backlog, ordered)
 
