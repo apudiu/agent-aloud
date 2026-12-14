@@ -55,7 +55,7 @@ const DEFAULTS: Config = {
 // Piper's --length-scale doesn't map to speed as 1/speed, so each preset's value was timed for Amy
 // (3 paragraphs x 3 runs). Piper flattens out near 2.7x, so presets above 2x add ffmpeg's
 // pitch-preserving atempo on top of Piper's 2x, which measured exact.
-const SPEEDS = new Map<number, { lengthScale: number; tempo?: number }>([
+export const SPEEDS = new Map<number, { lengthScale: number; tempo?: number }>([
   [1, { lengthScale: 1 }],
   [1.1, { lengthScale: 0.87 }],
   [1.2, { lengthScale: 0.775 }],
@@ -103,7 +103,7 @@ export interface ProjectSettings {
 // JSONC, so the file can carry comments; trailing commas are allowed too.
 export const PROJECT_FILE = ".speak.jsonc"
 
-function readProject(root: string): ProjectSettings {
+export function readProject(root: string): ProjectSettings {
   let text: string
   try {
     text = readFileSync(join(root, PROJECT_FILE), "utf8")
@@ -294,7 +294,7 @@ function cutIn(text: string, sound: Sound, sessionID: string | undefined, finish
   if (!finish) for (const child of shared.player ?? []) child.kill()
 }
 
-function begin(reading: Reading) {
+function begin(reading: Reading): void {
   const paragraphs = reading.text.split("\n").filter((line) => line.trim())
   if (!paragraphs.length) return next()
   shared.current = { ...reading, paragraphs, index: 0 }
@@ -303,7 +303,7 @@ function begin(reading: Reading) {
 }
 
 // Called when nothing is left of the current reading.
-function next() {
+function next(): void {
   shared.current = undefined
   const item = shared.queue.shift()
   const pause = shared.switching
@@ -522,7 +522,7 @@ export default {
         stop()
         return {}
       },
-      say: async (input) => {
+      say: async (input: unknown) => {
         const { text, sessionID } = input as { text: string; sessionID?: string }
         // Rendered text, not Markdown: keep one line per paragraph for Piper, drop the rest of the whitespace.
         const lines = text
@@ -534,33 +534,33 @@ export default {
       },
       project: async () => readProject(root),
       speed: async () => ({ speed: readConfig().speed, speeds: [...SPEEDS.keys()] }),
-      setSpeed: async (input) => {
+      setSpeed: async (input: unknown) => {
         setSpeed((input as { speed: number }).speed)
         return {}
       },
-      openSessions: async (input) => {
+      openSessions: async (input: unknown) => {
         const { window, ids } = input as { window: string; ids: string[] }
         if (ids.length) shared.windows.set(window, { ids, at: Date.now() })
         else shared.windows.delete(window)
         return {}
       },
       openOnly: async () => ({ openOnly: readConfig().openOnly }),
-      setOpenOnly: async (input) => {
+      setOpenOnly: async (input: unknown) => {
         writeConfig({ ...readConfig(), openOnly: (input as { openOnly: boolean }).openOnly === true })
         return {}
       },
       finishParagraph: async () => ({ finishParagraph: readConfig().finishParagraph }),
-      setFinishParagraph: async (input) => {
+      setFinishParagraph: async (input: unknown) => {
         writeConfig({ ...readConfig(), finishParagraph: (input as { finishParagraph: boolean }).finishParagraph === true })
         return {}
       },
       interrupt: async () => ({ interrupt: readConfig().interrupt }),
-      setInterrupt: async (input) => {
+      setInterrupt: async (input: unknown) => {
         setInterrupt((input as { interrupt: string }).interrupt)
         return {}
       },
       mode: async () => ({ mode: readConfig().mode }),
-      setMode: async (input) => {
+      setMode: async (input: unknown) => {
         setMode((input as { mode: string }).mode)
         return {}
       },

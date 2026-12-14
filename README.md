@@ -1,5 +1,12 @@
 # agent-aloud
 
+[![CI](https://github.com/apudiu/agent-aloud/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/apudiu/agent-aloud/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/apudiu/agent-aloud)](LICENSE)
+[![Version](https://img.shields.io/github/package-json/v/apudiu/agent-aloud)](CHANGELOG.md)
+[![Tested with OpenCode 2.5.1](https://img.shields.io/badge/tested%20with-OpenCode%202.5.1-blue)](#tested-with)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)](#requirements)
+[![Built with Bun](https://img.shields.io/badge/built%20with-Bun-black?logo=bun)](https://bun.sh)
+
 Hear your coding agent's replies read aloud, with a local voice
 ([Piper](https://github.com/OHF-Voice/piper1-gpl)). Nothing leaves your machine.
 
@@ -147,7 +154,8 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 
 ## Tested with
 
-The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here.
+The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here
+(and update the "tested with" badge at the top).
 
 Last checked 2026-12-14 (v0.5.0):
 

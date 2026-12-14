@@ -28,8 +28,11 @@ Follow [Install](README.md#install) in the README, pointing OpenCode at your clo
 | Task | Command |
 | --- | --- |
 | Install dependencies | `bun install` |
+| Everything CI checks | `bun run check` |
+| Type check | `bun run typecheck` |
+| Unit tests | `bun test` |
 | Build | `bun run build` |
-| Lint | `bun tools/agent-hooks/taskcheck.ts` |
+| Lint | `bun run lint` |
 
 - Bun only: don't use npm, pnpm or yarn. Pin new dependencies to an exact version.
 - OpenCode reloads the server part (`packages/opencode/index.ts`) on save; rebuild after editing the
@@ -50,7 +53,8 @@ Follow [Install](README.md#install) in the README, pointing OpenCode at your clo
 
 ## Pull request checklist
 
-- [ ] `bun install`, `bun run build` and `bun tools/agent-hooks/taskcheck.ts` pass.
+- [ ] `bun run check` passes (CI runs the same checks and must pass before merging).
+- [ ] New or changed behavior has unit tests wherever testing it is feasible.
 - [ ] The description says how you tested it, and on which versions (OS, OpenCode, Piper, voice). If you
       confirmed a version not listed, update [Tested with](README.md#tested-with).
 - [ ] User-facing changes have a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md).

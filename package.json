@@ -4,8 +4,18 @@
   "private": true,
   "license": "MIT",
   "packageManager": "bun@1.4.5",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "build": "bun run --filter '*' build"
+    "build": "bun run --filter '*' build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "lint": "bun tools/agent-hooks/taskcheck.ts",
+    "check": "bun run typecheck && bun run test && bun run build && bun run lint"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
   }
 }

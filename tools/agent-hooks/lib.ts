@@ -28,7 +28,7 @@ interface TaskFile {
   lineCount: number
 }
 
-function taskFiles(dir = join(ROOT, "tasks")): TaskFile[] {
+function taskFiles(dir: string): TaskFile[] {
   if (!existsSync(dir)) return []
   return readdirSync(dir)
     .filter((name) => /^T-\d{3}-.+\.md$/.test(name))
@@ -44,7 +44,8 @@ function taskFiles(dir = join(ROOT, "tasks")): TaskFile[] {
     })
 }
 
-export const inProgressTasks = () => taskFiles().filter((task) => task.status === "in progress")
+export const inProgressTasks = (root = ROOT) =>
+  taskFiles(join(root, "tasks")).filter((task) => task.status === "in progress")
 
 // Highest T-NNN anywhere it can appear (task files in every worktree, the changelog, git history) + 1,
 // so a shipped and deleted task's ID is never handed out again.
@@ -69,11 +70,10 @@ export function nextTaskId(): string {
 }
 
 // Warn-only consistency checks for tasks/.
-export function taskWarnings(): string[] {
+export function taskWarnings(root = ROOT): string[] {
   const warnings: string[] = []
-  const dashboardPath = join(ROOT, "tasks", "progress.md")
-  const dashboard = read(dashboardPath)
-  const files = taskFiles()
+  const dashboard = read(join(root, "tasks", "progress.md"))
+  const files = taskFiles(join(root, "tasks"))
   const rows = [...dashboard.matchAll(/^\|\s*(T-\d{3})\s*\|/gm)].map((match) => match[1]!)
 
   if (!dashboard) return ["tasks/progress.md is missing"]
@@ -99,22 +99,22 @@ export function taskWarnings(): string[] {
   }
   for (const id of rows) if (!ids.has(id)) warnings.push(`dashboard row ${id} has no task file`)
   for (const match of dashboard.matchAll(/\]\(\.\/([^)]+)\)/g))
-    if (!existsSync(join(ROOT, "tasks", match[1]!))) warnings.push(`dashboard links to missing ${match[1]}`)
+    if (!existsSync(join(root, "tasks", match[1]!))) warnings.push(`dashboard links to missing ${match[1]}`)
   return warnings
 }
 
 // PRD ID registry checks (errors): IDs are never reused, so every number up to the registry's highest
 // must still exist (retired ones as tombstones), and nothing may exceed it.
-export function prdErrors(): string[] {
+export function prdErrors(root = ROOT): string[] {
   const errors: string[] = []
-  const readme = read(join(ROOT, "prd", "README.md"))
+  const readme = read(join(root, "prd", "README.md"))
   if (!readme) return []
   const registry = [...readme.matchAll(/^\|\s*\[([^\]]+\.md)\]\([^)]*\)\s*\|\s*([A-Z]{2,5})\s*\|.*\|\s*([A-Z]{2,5})-(\d{3})\s*\|\s*$/gm)]
   const prefixes = new Set<string>()
   for (const [, file, prefix, highestPrefix, highest] of registry) {
     prefixes.add(prefix!)
     if (highestPrefix !== prefix) errors.push(`prd/README.md: ${prefix} row lists ${highestPrefix}-${highest}`)
-    const text = read(join(ROOT, "prd", file!))
+    const text = read(join(root, "prd", file!))
     if (!text) {
       errors.push(`prd/${file} is listed in the registry but missing`)
       continue
@@ -138,8 +138,8 @@ export function prdErrors(): string[] {
       if (!numbers.has(n))
         errors.push(`prd/${file}: ${prefix}-${String(n).padStart(3, "0")} is missing; retired requirements stay as tombstones`)
   }
-  for (const name of readdirSync(join(ROOT, "prd")).filter((f) => f.endsWith(".md") && !f.startsWith("_") && f !== "README.md")) {
-    const text = read(join(ROOT, "prd", name))
+  for (const name of readdirSync(join(root, "prd")).filter((f) => f.endsWith(".md") && !f.startsWith("_") && f !== "README.md")) {
+    const text = read(join(root, "prd", name))
     for (const [, p] of text.matchAll(/^### ([A-Z]{2,5})-\d+ · /gm))
       if (!prefixes.has(p!)) errors.push(`prd/${name}: prefix ${p} is not in the registry`)
   }

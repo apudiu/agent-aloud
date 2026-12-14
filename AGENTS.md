@@ -25,6 +25,9 @@ planned (`prd/hosts.md`). Users install it, so it ships as versioned releases.
 | Task | Command |
 |------|---------|
 | Install | `bun install` |
+| All CI checks | `bun run check` (typecheck, test, build, lint; `docs/ci.md`) |
+| Type check | `bun run typecheck` |
+| Unit tests | `bun test` (`bun test path/to/file.test.ts` for one file) |
 | Build everything | `bun run build` |
 | Build the OpenCode desktop part | `bun --filter agent-aloud-opencode build` |
 | Task + PRD lint, next free ID | `bun tools/agent-hooks/taskcheck.ts` (hooks: `tools/agent-hooks/README.md`) |
@@ -53,7 +56,8 @@ planned (`prd/hosts.md`). Users install it, so it ships as versioned releases.
 2. Risky or complex work only: an independent plan review by a separate agent; fix its findings.
 3. Build.
 4. Risky or complex work only: an independent code review by a separate agent; fix its findings.
-5. Verify: run it, measure it; UI changes are checked by the user on screen.
+5. Verify: unit tests for new or changed behavior wherever feasible; `bun run check` passes; UI
+   changes are checked by the user on screen.
 6. Stop and report. Commit only when asked.
 
 ## Tasks

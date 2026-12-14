@@ -17,7 +17,8 @@ Replace-only snapshot, at most 8 bullets.
 ## Active tasks
 
 | ID | Task | Status | Owner | File |
-|----|------|--------|---------------|------|
+|----|------|--------|-------|------|
+| T-002 | CI checks and merge protection | in progress | @apudiu | [T-002-ci-and-merge-protection.md](./T-002-ci-and-merge-protection.md) |
 
 ## Planned (backlog, ordered)
 

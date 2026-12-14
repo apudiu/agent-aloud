@@ -90,7 +90,7 @@ export default Plugin.define({
     const reading = () => state().speaking
     const speak = (session: SessionLike) => session.server.client.rpc(Speak)
 
-    ctx.client.rpc(Speak).events.on("changed", (event: { data: SpeakState }) => setState(event.data), {
+    ctx.client.rpc(Speak).events.on("changed", (event) => void setState(event.data as unknown as SpeakState), {
       signal: ctx.signal,
     })
 
@@ -373,7 +373,10 @@ export default Plugin.define({
         void ctx.client
           .rpc(Speak)
           .openOnly({}, anyLocation())
-          .then((result: { openOnly: boolean }) => setOpenOnly(result.openOnly))
+          .then((value) => {
+            const result = value as { openOnly: boolean }
+            return setOpenOnly(result.openOnly)
+          })
           .catch(() => {}),
       )
       const chooseOpenOnly = (checked: boolean) => {
@@ -386,7 +389,10 @@ export default Plugin.define({
         void ctx.client
           .rpc(Speak)
           .interrupt({}, anyLocation())
-          .then((result: { interrupt: Interrupt }) => setInterrupt(result.interrupt))
+          .then((value) => {
+            const result = value as { interrupt: Interrupt }
+            return setInterrupt(result.interrupt)
+          })
           .catch(() => {}),
       )
       const chooseInterrupt = (value: Interrupt) => {
@@ -398,7 +404,10 @@ export default Plugin.define({
         void ctx.client
           .rpc(Speak)
           .finishParagraph({}, anyLocation())
-          .then((result: { finishParagraph: boolean }) => setFinish(result.finishParagraph))
+          .then((value) => {
+            const result = value as { finishParagraph: boolean }
+            return setFinish(result.finishParagraph)
+          })
           .catch(() => {}),
       )
       const chooseFinish = (checked: boolean) => {
@@ -410,7 +419,10 @@ export default Plugin.define({
         void ctx.client
           .rpc(Speak)
           .mode({}, anyLocation())
-          .then((result: { mode: "first" | "full" | "all" }) => setMode(result.mode))
+          .then((value) => {
+            const result = value as { mode: "first" | "full" | "all" }
+            return setMode(result.mode)
+          })
           .catch(() => {}),
       )
       const chooseMode = (value: "first" | "full" | "all") => {
@@ -421,7 +433,8 @@ export default Plugin.define({
         void ctx.client
           .rpc(Speak)
           .speed({}, anyLocation())
-          .then((result: { speed: number; speeds: number[] }) => {
+          .then((value) => {
+            const result = value as { speed: number; speeds: number[] }
             setSpeeds(result.speeds)
             setSpeed(String(result.speed))
           })
