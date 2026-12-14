@@ -66,6 +66,9 @@ planned (`prd/hosts.md`). Users install it, so it ships as versioned releases.
    changes are checked by the user on screen.
 6. Stop and report. Commit only when asked.
 
+Questions to the user, in chat or a question tool: number them (1, 2, …) and letter each one's options
+(a, b, …), so the answer can be "1a, 2b".
+
 ## Tasks
 
 - `tasks/progress.md`: dashboard (Now snapshot ≤ 8 bullets, replace-only; active table; backlog;
