@@ -15,8 +15,7 @@ welcome.
 
 ## Before you start
 
-- **Branch from `dev` and open pull requests against `dev`** (the default branch). `main` only changes
-  at releases.
+- **Branch from `main` and open pull requests against `main`** (the default branch).
 - **Bug fixes and docs:** open a pull request directly.
 - **New features, settings, commands or behavior changes:** open an issue first. What agent-aloud does is
   decided in [`prd/`](prd/README.md), and the maintainer agrees on it before code is written.

@@ -11,9 +11,10 @@ One semver version for the whole repo; tags `vX.Y.Z`. Release only when the user
 
 ## Steps
 
-Work happens on `dev`; a release moves `dev` to `main` and tags it there.
+The maintainer works on `dev`; a release moves `dev` to `main` and tags it there.
 
-1. On `dev`, check: no open task for the release is `in progress`; `bun run check` passes.
+1. On `dev`, merge in what contributors landed on `main` (`git fetch origin && git merge origin/main`;
+   the `main` ruleset requires the pull request branch to be up to date). Then check: no open task for the release is `in progress`; `bun run check` passes.
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add a new empty
    `## [Unreleased]` above it. Add the compare links at the bottom:
    `[Unreleased]: https://github.com/apudiu/agent-aloud/compare/vX.Y.Z...HEAD` and

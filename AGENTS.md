@@ -52,9 +52,9 @@ planned (`prd/hosts.md`). Users install it, so it ships as versioned releases.
 
 ## Branches
 
-- Develop on `dev` (the default branch; contributors' pull requests target it); never commit to `main`.
-  Check `git branch --show-current` before committing.
-- `dev` reaches `main` only by a pull request at a release, then the tag (`docs/releasing.md`).
+- Maintainer work happens on `dev`; never commit to `main`. Check `git branch --show-current` first.
+- `main` is the default branch; outside contributors' pull requests target it. `dev` reaches `main`
+  only by a pull request at a release, after merging `main` into `dev` (`docs/releasing.md`).
 
 ## Task flow
 

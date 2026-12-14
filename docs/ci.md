@@ -43,20 +43,17 @@ passes and the pull request is approved.
 
 ## Branch model: `dev` (one-time, by the maintainer)
 
-Development happens on `dev`; `main` only receives `dev` through a pull request at each release
-(`AGENTS.md` → Branches). Do these in order:
+The maintainer works on `dev` and merges it into `main` at each release; `main` stays the default branch,
+and outside contributors' pull requests target `main` (`AGENTS.md` → Branches).
 
-1. **Point the `main` ruleset at `main` by name**, so it stays on `main` when the default branch changes:
-   **Settings** → **Rules** → **Rulesets** → `main` → **Target branches**: delete **Default**, then
-   **Add a target** → **Include by pattern** → `main` → **Save changes**.
-2. **Make `dev` the default branch**: **Settings** → **General** → **Default branch** → the switch
-   button → `dev` → **Update** → confirm.
-3. **Protect `dev` lightly**: **Rules** → **Rulesets** → **New ruleset** → **New branch ruleset**:
+1. **The `main` ruleset targets `main` by name** (Target branches → Include by pattern → `main`), not
+   "Default branch". Done 2026-12-14.
+2. **Protect `dev` lightly**: **Rules** → **Rulesets** → **New ruleset** → **New branch ruleset**:
    - **Ruleset name**: `dev`; **Enforcement status**: Active.
    - **Bypass list**: **Repository admin**, "Always allow".
    - **Target branches** → **Add a target** → **Include by pattern** → `dev`.
    - Turn on **Restrict deletions** and **Block force pushes** only; CI still runs on every push and
-     pull request, but nothing is required on `dev`.
+     pull request, but nothing is required on `dev`. (Created 2026-12-14.)
    - **Create**.
 
 To check: `curl -s https://api.github.com/repos/apudiu/agent-aloud/rules/branches/main` lists the
