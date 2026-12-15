@@ -23,7 +23,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-001 | Repo and working conventions | in review | @apudiu | [T-001-repo-conventions.md](./T-001-repo-conventions.md) |
 
 ## Planned (backlog, ordered)
 
