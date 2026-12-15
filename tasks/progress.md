@@ -3,7 +3,7 @@
 Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next free ID:
 `bun tools/agent-hooks/taskcheck.ts`. Cap ~80 lines; shipped work goes to `CHANGELOG.md`, never here.
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-15_
 
 Highest task ID: T-009 (bump it when you take an ID; the lint reads it)
 
@@ -23,6 +23,7 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
+| T-001 | Repo and working conventions | in review | @apudiu | [T-001-repo-conventions.md](./T-001-repo-conventions.md) |
 
 ## Planned (backlog, ordered)
 
@@ -36,7 +37,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | Task | Why | Resume trigger | File |
 |------|-----|----------------|------|
-| T-001 | Repo conventions done; only the Claude Code hooks check is left (user 2026-12-14: OpenCode only for now) | Claude Code work starts | [T-001-repo-conventions.md](./T-001-repo-conventions.md) |
 
 ## Notes
 

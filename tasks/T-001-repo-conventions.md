@@ -1,8 +1,8 @@
 # T-001 · Repo and working conventions
 
-Status: deferred
+Status: in review
 Owner: @apudiu
-Started: 2026-12-14 · Updated: 2026-12-14
+Started: 2026-12-14 · Updated: 2026-12-15
 Dashboard: [progress.md](./progress.md)
 
 ## Goal
@@ -31,15 +31,16 @@ public tool. All choices below were made by the user (2026-12-14); nothing decid
 - [x] .opencode/plugins/agent-hooks.ts, verified live (brief seen by the model, nudge in the tool
   result, stop reminder set)
 - [x] .claude/settings.json hooks; scripts verified with sample hook input
-- [ ] Claude Code hooks verified in a real session (needs the user to trust the folder): **deferred**
-  by the user 2026-12-14, until Claude Code work starts; OpenCode only for now
+- [x] Claude Code hooks verified in a real session: the SessionStart brief reached the model in a
+  Claude Code 2.1.347 session in this repo (2026-12-15); the task nudge and stop reminder were not
+  seen in a real session (their scripts were verified with sample input)
 - [x] User confirmed the agent-added items (see Decisions)
 
 ## Current state
 
-Done and pushed to main except one check, deferred by the user 2026-12-14: Claude Code hooks in a
-real session. Resume when Claude Code work starts: open a Claude Code session in the repo, trust the
-folder, confirm the session brief appears; then ship this task.
+Done. The last check, deferred by the user 2026-12-14 until Claude Code work started, passed on
+2026-12-15: a Claude Code session in the repo showed the session brief. Task nudge and stop reminder
+not yet seen live in Claude Code.
 
 ## Decisions (task-local)
 
