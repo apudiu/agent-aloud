@@ -19,3 +19,6 @@ Format: `memory/<slug>.md` with frontmatter `name`, `description`, `metadata.typ
 - [Bun homedir ignores HOME](memory/bun-homedir-ignores-home.md): tests mock node:os and child_process before importing index.ts.
 - [pw-play needs --raw](memory/pw-play-needs-raw.md): without it pw-play hangs and ignores SIGTERM.
 - [Piper length-scale isn't 1/speed](memory/piper-length-scale-not-inverse-speed.md): measured speed table; ffmpeg atempo above 2x.
+- [Claude Code mod reading events](memory/claude-code-mod-reading-events.md): session.append per reply block, turn.complete.answer, AskUserQuestion via tool.call; `{}` commands.
+- [Claude desktop session model](memory/claude-code-desktop-session-model.md): one process per tab, detach/attach on switch, where a mod draws, built-in Read aloud.
+- [Mod-started daemon](memory/claude-code-mod-daemon-start.md): setsid -f from the mod outlives sessions and reloads; fetch over a Unix socket.

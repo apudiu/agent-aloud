@@ -5,7 +5,7 @@ Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next 
 
 _Last updated: 2026-12-15_
 
-Highest task ID: T-009 (bump it when you take an ID; the lint reads it)
+Highest task ID: T-010 (bump it when you take an ID; the lint reads it)
 
 ## Now
 
@@ -23,14 +23,14 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
+| T-010 | Claude Code port: feasibility pass and hands-on checks | in progress | @apudiu | [T-010-claude-code-port.md](./T-010-claude-code-port.md) |
 
 ## Planned (backlog, ordered)
 
-- [ ] Claude Code support (`packages/claude-code`).
+- [ ] Claude Code support (`packages/claude-code`): feasibility in T-010; a mod (user, 2026-12-15).
 - [ ] Codex support (`packages/codex`).
-- [ ] Shared speech core (`packages/core`), **proposed, not decided**: a local speech service owning Piper,
-  the queue and stop rules, so hosts that start one process per event (Claude Code hooks, Codex notify)
-  can use it. Decide when the first port starts.
+- [ ] Shared speech core (`packages/core`): a local speech daemon owning Piper, the queue and stop
+  rules, shared by all sessions and hosts (decided by the user 2026-12-15, T-010).
 
 ## Deferred
 
