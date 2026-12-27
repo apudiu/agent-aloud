@@ -22,6 +22,14 @@ export function wholeReply(markdown: string): string {
     .join("\n")
 }
 
+// The finished paragraphs of a message still being written, as wholeReply will give them once it is whole; ""
+// until a second paragraph begins (READ-042). A code block cut in two is dropped like a whole one.
+export function writtenSoFar(markdown: string): string {
+  if (!wholeReply(markdown).includes("\n")) return ""
+  const last = [...markdown.matchAll(/\n\s*\n(?=\S)/g)].at(-1)
+  return last ? wholeReply(markdown.slice(0, last.index)) : ""
+}
+
 // The question tool's mark on the answer it recommends, at the end of the label.
 const RECOMMENDED = /\s*\(recommended\)\s*$/i
 

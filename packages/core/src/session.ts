@@ -4,7 +4,7 @@ import { basename } from "node:path"
 import { changeSetting, effective, runCommand, UNREADABLE, type Place } from "./commands.ts"
 import type { Player, Reading, Sound } from "./player.ts"
 import { UnreadableSettings } from "./settings.ts"
-import { announcement, firstParagraph, questionReading, wholeReply, type Answer } from "./text.ts"
+import { announcement, firstParagraph, questionReading, wholeReply, writtenSoFar, type Answer } from "./text.ts"
 
 // How long a message may wait for its kind before it reads in the primary voice (READ-030).
 const HOLD_MS = 3000
@@ -15,9 +15,13 @@ export type SessionEvent =
   // The user sent a prompt.
   | { type: "prompt" }
   // A finished message of the running turn, as Markdown.
-  | { type: "text"; id: string; text: string }
+  // `begun`: a daemon said it began reading the message while it was written.
+  | { type: "text"; id: string; text: string; begun?: boolean }
+  // The message being written, all of it so far (READ-042); `id` names it until its own is known.
+  | { type: "writing"; id: string; text: string; begun?: boolean }
   // The agent started a tool; what it wrote before is an update, unless the tool asks the user something.
-  | { type: "tool"; asks: boolean }
+  // `isNext`: no tool, but the agent's next request, so everything it wrote before is finished.
+  | { type: "tool"; asks: boolean; isNext?: boolean }
   // `id` and `answer` are the final reply's; `ok` is false for a turn that failed or was interrupted.
   | { type: "turn-end"; ok: boolean; id?: string; answer: string }
   // The first question of a set; `subagent` when it isn't the session's own agent asking.
@@ -34,7 +38,7 @@ export type SessionEvent =
 
 // Whether an event can start a reading, rather than only stop, drop or settle what is there.
 export const makesReading = ({ type }: SessionEvent) =>
-  ["text", "turn-end", "question", "read", "read-question", "speak"].includes(type)
+  ["text", "writing", "turn-end", "question", "read", "read-question", "speak"].includes(type)
 
 export interface SessionReport {
   // One per host process, which a session's ID isn't: `/clear` starts a new one.
@@ -51,10 +55,22 @@ interface Held {
   timer: ReturnType<typeof setTimeout>
 }
 
+// A client's last message read while it was written.
+interface Stream {
+  // As last passed on.
+  reading: Reading
+  isWritten: boolean
+}
+
 export interface Sessions {
   handle(report: SessionReport): Promise<void>
   // Messages that wait to be read, so a daemon making way stays for them.
   readonly busy: boolean
+  // Whether the client is writing a message whose reading began, even one stopped since.
+  isStreaming(client: string): boolean
+  // For a daemon making way: whether this is the rest of a message it began. The end of a turn ends the
+  // messages of its client here, though what it may start is for the next daemon.
+  continues(report: SessionReport): boolean
   // The user's Stop (READ-036).
   dropHeld(): void
   // A host is gone (READ-038).
@@ -67,6 +83,7 @@ export const questionKey = (id: string) => `question:${id}`
 export function createSessions(player: Player, stopEverywhere: (client: string) => void, holdMs = HOLD_MS): Sessions {
   // Each client's messages whose kind isn't known yet, in order.
   const held = new Map<string, Held[]>()
+  const streams = new Map<string, Stream>()
   // The tab last used, of all clients (READ-037). Its time stays when it closes, so an older tab that only
   // reconnects doesn't take its place.
   let current: { client?: string; at: number } = { at: 0 }
@@ -97,6 +114,24 @@ export function createSessions(player: Player, stopEverywhere: (client: string) 
       }, holdMs),
     }
     waiting.push(item)
+  }
+
+  const writing = (client: string) => {
+    const stream = streams.get(client)
+    return stream?.isWritten ? undefined : stream
+  }
+  // Whether a text is of the message this stream reads. A failed response is asked for again and starts over,
+  // so one may be ahead of the other.
+  const isSame = ({ reading }: Stream, text: string) =>
+    `${text}\n`.startsWith(`${reading.text}\n`) || `${reading.text}\n`.startsWith(`${text}\n`)
+  function pass(stream: Stream, text: string, more: { open: boolean; key?: string }) {
+    if (text.length > stream.reading.text.length) stream.reading.text = text
+    stream.isWritten = !more.open
+    player.enqueue({ ...stream.reading, ...more })
+  }
+  function endStream(client: string) {
+    const stream = writing(client)
+    if (stream) pass(stream, "", { open: false })
   }
 
   async function handle({ client, session, event }: SessionReport) {
@@ -142,8 +177,36 @@ export function createSessions(player: Player, stopEverywhere: (client: string) 
     }
 
     // What follows a message decides its voice (READ-026).
-    if (event.type === "tool") return settle(client, !event.asks)
-    if (event.type === "turn-end") settle(client, false)
+    if (event.type === "tool") {
+      if (event.isNext) endStream(client)
+      return settle(client, !event.asks)
+    }
+    if (event.type === "turn-end") {
+      settle(client, false)
+      endStream(client)
+      const last = streams.get(client)?.reading.text
+      streams.delete(client)
+      // Read already, though the mode changed meanwhile.
+      if (last && wholeReply(event.answer).endsWith(last)) return
+    }
+
+    // The rest of a message goes with its beginning, whatever the settings say now.
+    if (event.type === "text" || event.type === "writing") {
+      const stream = writing(client)
+      const isWhole = event.type === "text"
+      const text = isWhole ? wholeReply(event.text) : writtenSoFar(event.text)
+      if (stream && text && isSame(stream, text)) return pass(stream, text, isWhole ? { open: false, key: event.id } : { open: true })
+      // Begun by a daemon that is gone: don't start over.
+      if (event.begun || !text) return
+      // The response broke off and came out differently. It is read anew, unless the first try was stopped.
+      if (stream && !player.reads(stream.reading.stream!)) {
+        stream.reading.text = text
+        stream.isWritten = isWhole
+        return
+      }
+      endStream(client)
+      streams.delete(client)
+    }
 
     if (!now.enabled) return
     const viewed = !now.openOnly || current.client === client
@@ -162,6 +225,13 @@ export function createSessions(player: Player, stopEverywhere: (client: string) 
       if (!now.byUser) return
       player.stop()
       drop(client)
+    } else if (event.type === "writing") {
+      if (now.mode !== "all" || !now.streaming) return
+      // An older message whose kind isn't known yet goes first.
+      settle(client, false)
+      const stream = { reading: { ...base, text: writtenSoFar(event.text), sound, stream: `${client}:${event.id}`, open: true }, isWritten: false }
+      streams.set(client, stream)
+      read({ ...stream.reading })
     } else if (event.type === "text") {
       const text = now.mode === "all" && wholeReply(event.text)
       if (!text) return
@@ -179,11 +249,17 @@ export function createSessions(player: Player, stopEverywhere: (client: string) 
     get busy() {
       return held.size > 0
     },
+    isStreaming: (client) => !!writing(client),
+    continues({ client, event }) {
+      if (event.type === "turn-end") endStream(client)
+      return (event.type === "text" || event.type === "writing") && !!writing(client)
+    },
     dropHeld() {
       for (const client of [...held.keys()]) drop(client)
     },
     dropClient(client) {
       drop(client)
+      streams.delete(client)
       if (current.client === client) current = { at: current.at }
     },
   }
@@ -223,9 +299,12 @@ export function parseReport(raw: any): SessionReport | undefined {
     case "prompt":
       return known({ type: "prompt" })
     case "text":
-      return id && text(event.text) ? known({ type: "text", id, text: event.text }) : undefined
+    case "writing":
+      return id && text(event.text)
+        ? known({ type: event.type, id, text: event.text, begun: event.begun === true })
+        : undefined
     case "tool":
-      return known({ type: "tool", asks: event.asks === true })
+      return known({ type: "tool", asks: event.asks === true, isNext: event.isNext === true })
     case "turn-end":
       return text(event.answer) ? known({ type: "turn-end", ok: event.ok === true, id, answer: event.answer }) : undefined
     case "question":

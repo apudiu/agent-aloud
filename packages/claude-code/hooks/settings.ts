@@ -47,6 +47,7 @@ export function rows(now: Settings): Row[] {
       ['full', 'Full final reply'],
       ['all', "Every message as it's written"],
     ]),
+    onOff('streaming', 'Streaming read', 'Reads while writing, in the primary voice.', now.streaming),
     choice('interrupt', 'Stop reading when', 'What cuts off a reading; the rest waits.', now.interrupt, [
       ['both', 'A new message or your prompt'],
       ['model', 'A new message from the model'],

@@ -881,6 +881,7 @@ function defaults() {
     finishParagraph: false,
     openOnly: true,
     announceQuestions: true,
+    streaming: true,
     projects: [],
     claudeCode: { replyButton: true, answerButton: true }
   };
@@ -975,7 +976,7 @@ function readConfig() {
     config.mode = base.mode;
   if (!INTERRUPTS.includes(config.interrupt))
     config.interrupt = base.interrupt;
-  for (const key of ["finishParagraph", "openOnly", "announceQuestions"])
+  for (const key of ["finishParagraph", "openOnly", "announceQuestions", "streaming"])
     if (typeof config[key] !== "boolean")
       config[key] = base[key];
   const speakers = raw.claudeCode;
@@ -1138,6 +1139,9 @@ function sampleRate(voice) {
 // ../core/src/player.ts
 var SWITCH_GAP_MS = 500;
 var KILL_AFTER_MS = 1000;
+var WAIT_MS = 5 * 60000;
+var paragraphsOf = (text) => text.split(`
+`).filter((line) => line.trim());
 function freeVoice(voiceLock) {
   try {
     closeSync(openSync(voiceLock, "a"));
@@ -1154,7 +1158,7 @@ function freeVoice(voiceLock) {
     }
   } catch {}
 }
-function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
+function createPlayer(onState, { voiceLock, spawn = spawnProcess, waitMs = WAIT_MS } = {}) {
   let state = { speaking: false };
   let processes;
   let current;
@@ -1162,6 +1166,9 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
   let gap;
   let gapItem;
   let switching = false;
+  let isCut = false;
+  let waiting;
+  const streams = new Set;
   const closedQuestions = new Set;
   const alive = new Set;
   const setState = (next) => {
@@ -1192,6 +1199,7 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
     clearTimeout(gap);
     gap = gapItem = undefined;
     switching = false;
+    stopWaiting();
     const playing = processes;
     processes = undefined;
     current = undefined;
@@ -1201,11 +1209,11 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
       setState({ speaking: false });
   }
   function begin(reading) {
-    const paragraphs = reading.text.split(`
-`).filter((line) => line.trim());
+    const paragraphs = paragraphsOf(reading.text);
     if (!paragraphs.length || reading.questionID && closedQuestions.has(reading.questionID))
       return next();
     current = { ...reading, paragraphs, index: 0 };
+    isCut = false;
     const started = { speaking: true };
     if (reading.sessionID)
       started.sessionID = reading.sessionID;
@@ -1232,6 +1240,67 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
       begin(item);
     }, SWITCH_GAP_MS);
   }
+  function stopWaiting() {
+    clearTimeout(waiting);
+    waiting = undefined;
+  }
+  function playOrWait(reading) {
+    if (reading.index < reading.paragraphs.length)
+      return playParagraph(reading);
+    if (!reading.open)
+      return next();
+    waiting = setTimeout(() => {
+      waiting = undefined;
+      next();
+    }, waitMs);
+  }
+  function cutOff(reading, finish) {
+    reading.paragraphs = reading.paragraphs.slice(0, reading.index + 1);
+    reading.open = false;
+    isCut = true;
+    if (waiting) {
+      stopWaiting();
+      next();
+    } else if (!finish)
+      kill();
+  }
+  const find = (stream) => [current, gapItem, ...queue].find((item) => item?.stream === stream && !(item === current && isCut));
+  function join(more) {
+    if (!more.stream)
+      return false;
+    const reading = find(more.stream);
+    if (!reading) {
+      if (more.continues || streams.has(more.stream))
+        return true;
+      if (streams.size > 500)
+        streams.clear();
+      streams.add(more.stream);
+      return false;
+    }
+    if (!reading.open)
+      return true;
+    reading.open = more.open;
+    if (more.text.length > reading.text.length)
+      reading.text = more.text;
+    if (more.key)
+      reading.key = more.key;
+    if (reading !== current)
+      return true;
+    current.paragraphs = paragraphsOf(reading.text);
+    if (reading.key !== state.key)
+      setState({ ...state, key: reading.key });
+    if (waiting) {
+      stopWaiting();
+      playOrWait(current);
+    }
+    return true;
+  }
+  function endOpen(match) {
+    for (const reading of [current, gapItem, ...queue])
+      if (reading?.open && match(reading))
+        join({ ...reading, open: false });
+  }
+  const endOlder = ({ stream, client, sessionID }) => endOpen((old) => !!stream && old.client === client && old.sessionID === sessionID);
   function playParagraph(reading) {
     const before = new Set(alive);
     try {
@@ -1275,10 +1344,8 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
       processes = undefined;
       if (current !== reading)
         return;
-      if (++reading.index < reading.paragraphs.length)
-        playParagraph(reading);
-      else
-        next();
+      reading.index++;
+      playOrWait(reading);
     };
     for (const [name, child] of [["piper", piper], ["pw-play", play]])
       child.on("exit", (code) => {
@@ -1313,8 +1380,7 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
     }
     if (!current || !match(current))
       return;
-    current.paragraphs = current.paragraphs.slice(0, current.index + 1);
-    kill();
+    cutOff(current, false);
   }
   return {
     get state() {
@@ -1328,23 +1394,29 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
       begin(reading);
     },
     enqueue(reading) {
+      if (join(reading))
+        return;
+      endOlder(reading);
       if (occupied())
         queue.push(reading);
       else
         begin(reading);
     },
     cutIn(reading, finish) {
+      if (join(reading))
+        return;
+      endOlder(reading);
       if (!occupied())
         return begin(reading);
       queue.push(reading);
       if (switching || !current)
         return;
       switching = true;
-      current.paragraphs = current.paragraphs.slice(0, current.index + 1);
-      if (!finish)
-        kill();
+      cutOff(current, finish);
     },
     stop,
+    knows: (stream) => streams.has(stream),
+    reads: (stream) => !!find(stream),
     closeQuestion(questionID) {
       if (closedQuestions.size > 200)
         closedQuestions.clear();
@@ -1355,6 +1427,7 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess } = {}) {
       drop((reading) => reading.client !== undefined && gone(reading.client));
     },
     shutdown() {
+      stopWaiting();
       queue = [];
       clearTimeout(gap);
       processes = current = gap = gapItem = undefined;
@@ -1374,7 +1447,7 @@ var speechDirFor = (uid, exists) => exists(`/run/user/${uid}`) ? `/run/user/${ui
 var socketPath = (dir) => `${dir}/speech.sock`;
 
 // ../core/src/protocol.ts
-var VERSION = 6;
+var VERSION = 7;
 var PROTOCOL = 1;
 var HEARTBEAT_MS = 20000;
 var speechDir = () => speechDirFor(process.getuid(), existsSync2);
@@ -1427,6 +1500,13 @@ function wholeReply(markdown) {
   return proseBlocks(markdown).map((b) => b.heading && !/[.!?:]$/.test(b.text) ? `${b.text}.` : b.text).join(`
 `);
 }
+function writtenSoFar(markdown) {
+  if (!wholeReply(markdown).includes(`
+`))
+    return "";
+  const last = [...markdown.matchAll(/\n\s*\n(?=\S)/g)].at(-1);
+  return last ? wholeReply(markdown.slice(0, last.index)) : "";
+}
 var RECOMMENDED = /\s*\(recommended\)\s*$/i;
 function questionReading(question, answers) {
   const text = wholeReply(question);
@@ -1474,6 +1554,7 @@ function effective({ project, root }) {
     finishParagraph: file.finishParagraph ?? config.finishParagraph,
     openOnly: config.openOnly,
     announceQuestions: config.announceQuestions,
+    streaming: config.streaming,
     sound: { voice, speed },
     secondary: secondary ? { voice: secondary, speed: secondarySpeed ?? speed } : undefined,
     secondarySpeed
@@ -1500,6 +1581,7 @@ function settingsView() {
     secondarySpeed: config.secondarySpeed ?? 0,
     openOnly: config.openOnly,
     announceQuestions: config.announceQuestions,
+    streaming: config.streaming,
     ...config.claudeCode,
     voices: installedVoices(),
     speeds: [...SPEEDS.keys()],
@@ -1523,7 +1605,7 @@ function changeSetting(key, value) {
     saveConfig({ [key]: String(value) });
   else if (typeof value !== "boolean")
     return;
-  else if (key === "finishParagraph" || key === "openOnly" || key === "announceQuestions")
+  else if (key === "finishParagraph" || key === "openOnly" || key === "announceQuestions" || key === "streaming")
     saveConfig({ [key]: value });
   else if (key === "replyButton" || key === "answerButton")
     saveConfig({ claudeCode: { ...readConfig().claudeCode, [key]: value } });
@@ -1601,10 +1683,11 @@ async function run(arg, place, host) {
 // ../core/src/session.ts
 import { basename } from "path";
 var HOLD_MS = 3000;
-var makesReading = ({ type }) => ["text", "turn-end", "question", "read", "read-question", "speak"].includes(type);
+var makesReading = ({ type }) => ["text", "writing", "turn-end", "question", "read", "read-question", "speak"].includes(type);
 var questionKey = (id) => `question:${id}`;
 function createSessions(player, stopEverywhere, holdMs = HOLD_MS) {
   const held = new Map;
+  const streams = new Map;
   let current = { at: 0 };
   function drop(client) {
     for (const { timer } of held.get(client) ?? [])
@@ -1634,6 +1717,26 @@ function createSessions(player, stopEverywhere, holdMs = HOLD_MS) {
       }, holdMs)
     };
     waiting.push(item);
+  }
+  const writing = (client) => {
+    const stream = streams.get(client);
+    return stream?.isWritten ? undefined : stream;
+  };
+  const isSame = ({ reading }, text) => `${text}
+`.startsWith(`${reading.text}
+`) || `${reading.text}
+`.startsWith(`${text}
+`);
+  function pass(stream, text, more) {
+    if (text.length > stream.reading.text.length)
+      stream.reading.text = text;
+    stream.isWritten = !more.open;
+    player.enqueue({ ...stream.reading, ...more });
+  }
+  function endStream(client) {
+    const stream = writing(client);
+    if (stream)
+      pass(stream, "", { open: false });
   }
   async function handle({ client, session, event }) {
     if (event.type === "question-closed")
@@ -1678,10 +1781,35 @@ function createSessions(player, stopEverywhere, holdMs = HOLD_MS) {
         player.say({ ...base, text, sound, key: questionKey(event.id), questionID: event.id });
       return;
     }
-    if (event.type === "tool")
+    if (event.type === "tool") {
+      if (event.isNext)
+        endStream(client);
       return settle(client, !event.asks);
-    if (event.type === "turn-end")
+    }
+    if (event.type === "turn-end") {
       settle(client, false);
+      endStream(client);
+      const last = streams.get(client)?.reading.text;
+      streams.delete(client);
+      if (last && wholeReply(event.answer).endsWith(last))
+        return;
+    }
+    if (event.type === "text" || event.type === "writing") {
+      const stream = writing(client);
+      const isWhole = event.type === "text";
+      const text = isWhole ? wholeReply(event.text) : writtenSoFar(event.text);
+      if (stream && text && isSame(stream, text))
+        return pass(stream, text, isWhole ? { open: false, key: event.id } : { open: true });
+      if (event.begun || !text)
+        return;
+      if (stream && !player.reads(stream.reading.stream)) {
+        stream.reading.text = text;
+        stream.isWritten = isWhole;
+        return;
+      }
+      endStream(client);
+      streams.delete(client);
+    }
     if (!now.enabled)
       return;
     const viewed = !now.openOnly || current.client === client;
@@ -1702,6 +1830,13 @@ function createSessions(player, stopEverywhere, holdMs = HOLD_MS) {
         return;
       player.stop();
       drop(client);
+    } else if (event.type === "writing") {
+      if (now.mode !== "all" || !now.streaming)
+        return;
+      settle(client, false);
+      const stream = { reading: { ...base, text: writtenSoFar(event.text), sound, stream: `${client}:${event.id}`, open: true }, isWritten: false };
+      streams.set(client, stream);
+      read({ ...stream.reading });
     } else if (event.type === "text") {
       const text = now.mode === "all" && wholeReply(event.text);
       if (!text)
@@ -1722,12 +1857,19 @@ function createSessions(player, stopEverywhere, holdMs = HOLD_MS) {
     get busy() {
       return held.size > 0;
     },
+    isStreaming: (client) => !!writing(client),
+    continues({ client, event }) {
+      if (event.type === "turn-end")
+        endStream(client);
+      return (event.type === "text" || event.type === "writing") && !!writing(client);
+    },
     dropHeld() {
       for (const client of [...held.keys()])
         drop(client);
     },
     dropClient(client) {
       drop(client);
+      streams.delete(client);
       if (current.client === client)
         current = { at: current.at };
     }
@@ -1764,9 +1906,10 @@ function parseReport(raw) {
     case "prompt":
       return known({ type: "prompt" });
     case "text":
-      return id && text(event.text) ? known({ type: "text", id, text: event.text }) : undefined;
+    case "writing":
+      return id && text(event.text) ? known({ type: event.type, id, text: event.text, begun: event.begun === true }) : undefined;
     case "tool":
-      return known({ type: "tool", asks: event.asks === true });
+      return known({ type: "tool", asks: event.asks === true, isNext: event.isNext === true });
     case "turn-end":
       return text(event.answer) ? known({ type: "turn-end", ok: event.ok === true, id, answer: event.answer }) : undefined;
     case "question":
@@ -1843,6 +1986,11 @@ function parseReading(raw, client) {
     if (!text(raw[key], 1e4))
       return;
     reading[key] = raw[key];
+  }
+  if (raw.stream !== undefined) {
+    if (!text(raw.stream, 200))
+      return;
+    Object.assign(reading, { stream: raw.stream, open: raw.open === true, continues: raw.continues === true });
   }
   return reading;
 }
@@ -1930,7 +2078,7 @@ async function handle(request) {
   }
   switch (url.pathname) {
     case "/play": {
-      if (draining)
+      if (draining && !player.knows(body?.reading?.stream))
         return refuse(503);
       if (!text(body?.client, 200))
         return refuse(400);
@@ -1953,11 +2101,11 @@ async function handle(request) {
       const report = parseReport(body);
       if (!report)
         return refuse(400);
-      if (draining && makesReading(report.event))
+      if (draining && makesReading(report.event) && !sessions.continues(report))
         return refuse(503);
       await sessions.handle(report);
       exitIfDrained();
-      return Response.json(speakers(report.session));
+      return Response.json({ ...speakers(report.session), begun: sessions.isStreaming(report.client) });
     }
     case "/close-question":
       if (!text(body?.id, 1e4))

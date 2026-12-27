@@ -27,6 +27,8 @@ const settings = (extra: object = {}) =>
 // What reached the player, as "how voice text".
 let heard: string[]
 let readings: Reading[]
+// Whether the player still reads the messages it began.
+let reads = true
 function setup(holdMs = 60) {
   const note = (how: string) => (reading: Reading) => {
     readings.push(reading)
@@ -37,6 +39,7 @@ function setup(holdMs = 60) {
     enqueue: note("enqueue"),
     cutIn: note("cutIn"),
     stop: () => void heard.push("stop"),
+    reads: () => reads,
     dropClient: (gone: (id: string) => boolean) => heard.push(...["a", "other"].map((id) => `gone ${id} ${gone(id)}`)),
     closeQuestion: (id: string) => void heard.push(`close ${id}`),
   } as unknown as Player
@@ -55,6 +58,7 @@ const question = (extra: object = {}): Event => ({
 beforeEach(() => {
   heard = []
   readings = []
+  reads = true
   settings()
 })
 
@@ -227,7 +231,7 @@ test("the settings pane: each value it offers is saved, others are not (CTL-019,
   const set = (key: string, value: unknown) => send("a", { type: "set", key, value })
   const picks = {
     mode: "first", interrupt: "never", finishParagraph: true, voice: "two", speed: 2, secondaryVoice: "one", secondarySpeed: 3,
-    openOnly: false, announceQuestions: false, replyButton: false, answerButton: false,
+    openOnly: false, announceQuestions: false, streaming: true, replyButton: false, answerButton: false,
   }
   for (const [key, value] of Object.entries(picks)) await set(key, value)
   expect(settingsView()).toMatchObject(picks)
@@ -267,4 +271,124 @@ test("reports that aren't well formed are refused; a time to come is brought bac
   expect(parse({ type: "question", id: "q", question: "Q?", answers: "none" })).toBeUndefined()
   const active = parse({ type: "active", at: Date.now() + 1e9 })!.event as { at: number }
   expect(active.at).toBeLessThanOrEqual(Date.now())
+})
+
+// READ-042
+const writing = (value: string, extra: object = {}): Event => ({ type: "writing", id: "w", text: value, ...extra })
+const row = (value: string, extra: object = {}): Event => ({ type: "text", id: "row", text: value, ...extra })
+const end = (answer: string): Event => ({ type: "turn-end", ok: true, id: "row", answer })
+const all = { mode: "all", interrupt: "model" }
+
+test("a message is read from its second paragraph on, in the primary voice, as one reading", async () => {
+  settings(all)
+  const { sessions, send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", writing("One"))
+  expect(sessions.isStreaming("a")).toBe(false)
+  await send("a", writing("One\n\nT"))
+  expect(sessions.isStreaming("a")).toBe(true)
+  await send("a", writing("One\n\nTwo\n\nTh"))
+  await send("a", row("One\n\nTwo\n\nThree"))
+  await send("a", { type: "tool", asks: false })
+  await send("a", end("One\n\nTwo\n\nThree"))
+  expect(heard).toEqual(["cutIn one One", "enqueue one One\nTwo", "enqueue one One\nTwo\nThree"])
+  expect(readings.map(({ stream, open, key }) => [stream, open, key])).toEqual([
+    ["a:w", true, undefined], ["a:w", true, undefined], ["a:w", false, "row"],
+  ])
+  expect(sessions.isStreaming("a")).toBe(false)
+})
+
+test("nothing is read early with streaming off, in the other modes, where reading is off or in another tab", async () => {
+  for (const extra of [{ ...all, streaming: false }, { mode: "full" }, { mode: "first" }, { ...all, projects: [] }]) {
+    settings(extra)
+    const { send } = setup()
+    await send("a", { type: "active", at: Date.now() })
+    await send("a", writing("One\n\nTwo"))
+  }
+  settings({ ...all, openOnly: true })
+  const { send } = setup()
+  await send("b", { type: "active", at: Date.now() })
+  await send("a", writing("One\n\nTwo"))
+  expect(heard).toEqual([])
+})
+
+test("a message goes on as it began, whatever is set meanwhile, and isn't read again at the end of the turn", async () => {
+  settings(all)
+  const { send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", writing("One\n\nT"))
+  settings({ mode: "full", streaming: false, projects: ["/p"] })
+  await send("a", row("One\n\nTwo"))
+  await send("a", end("One\n\nTwo"))
+  expect(heard).toEqual(["cutIn one One", "enqueue one One\nTwo"])
+})
+
+test("a response asked for again goes on where it repeats itself, and is a new message where it doesn't", async () => {
+  settings(all)
+  const { send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", writing("One\n\nTwo\n\nT"))
+  await send("a", writing("One\n\nT", { id: "again" }))
+  await send("a", writing("Else\n\nT", { id: "third" }))
+  expect(readings.map(({ stream, open, text }) => [stream, open, text])).toEqual([
+    ["a:w", true, "One\nTwo"], ["a:w", true, "One\nTwo"], ["a:w", false, "One\nTwo"], ["a:third", true, "Else"],
+  ])
+})
+
+test("the rest of a message that an ended daemon began isn't read from the start", async () => {
+  settings(all)
+  const { send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", writing("One\n\nTwo\n\nT", { begun: true }))
+  await send("a", row("One\n\nTwo\n\nThree", { begun: true }))
+  expect(heard).toEqual([])
+})
+
+test("an older message whose kind isn't known yet is read before one in writing", async () => {
+  settings(all)
+  const { send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", text("Older"))
+  await send("a", writing("One\n\nT"))
+  expect(heard).toEqual(["cutIn one Older", "cutIn one One"])
+})
+
+test("a daemon making way takes the rest of its message and nothing new; the turn's end ends the message", async () => {
+  settings(all)
+  const { sessions, send } = setup()
+  const report = (event: Event) => ({ client: "a", session: { id: "s", project: "/p", root: "/p" }, event })
+  await send("a", { type: "active", at: Date.now() })
+  expect(sessions.continues(report(writing("One\n\nT")))).toBe(false)
+  await send("a", writing("One\n\nT"))
+  expect(sessions.continues(report(writing("One\n\nTwo\n\nT")))).toBe(true)
+  expect(sessions.continues(report(end("")))).toBe(false)
+  expect(readings.at(-1)!.open).toBe(false)
+  expect(sessions.isStreaming("a")).toBe(false)
+})
+
+test("a response that comes out differently after Stop stays silent; the message after it doesn't", async () => {
+  settings(all)
+  const { send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", writing("Intro\n\nFirst try\n\nT"))
+  reads = false
+  heard = []
+  await send("a", writing("Intro\n\nSecond try\n\nT", { id: "again" }))
+  await send("a", row("Intro\n\nSecond try\n\nThe end"))
+  // The player ignores parts of a stopped message.
+  expect(readings.every(({ stream }) => stream === "a:w")).toBe(true)
+  await send("a", writing("Intro\n\nNew\n\nT", { id: "next" }))
+  expect(readings.at(-1)).toMatchObject({ stream: "a:next", text: "Intro\nNew" })
+})
+
+test("the agent's next request ends a message whose finished text never came; a tool doesn't", async () => {
+  settings(all)
+  const { sessions, send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", writing("One\n\nT"))
+  await send("a", { type: "tool", asks: false })
+  expect(sessions.isStreaming("a")).toBe(true)
+  await send("a", { type: "tool", asks: false, isNext: true })
+  expect(sessions.isStreaming("a")).toBe(false)
+  expect(readings.at(-1)!.open).toBe(false)
 })

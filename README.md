@@ -186,6 +186,7 @@ speaker on text selection:
 | Setting | Choices | Default |
 | --- | --- | --- |
 | Read aloud | Every message as it's written, full final reply, or first paragraph of the final reply | Every message |
+| Streaming read | On: start speaking as soon as a message's second paragraph begins; off: once the message is finished. Messages read this way always use the primary voice, even progress updates. Works with "Every message" | On |
 | Stop reading when | A new model message, a new message or your prompt, your prompt, or never | A new model message |
 | Finish the paragraph first | On: finish the current paragraph before a new message; off: stop at once | Off |
 | Primary voice | Any installed Piper voice | `en_US-amy-medium` |
@@ -231,7 +232,7 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here
 (and update its "tested with" badge at the top).
 
-Last checked 2026-12-27 (v0.5.2):
+Last checked 2026-12-27 (v0.5.3):
 
 | Component | Version |
 | --- | --- |

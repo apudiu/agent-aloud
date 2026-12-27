@@ -193,3 +193,124 @@ test("pw-play runs under the voice lock", () => {
   locked.say(reading("One"))
   expect(children.at(-1)!.command).toBe("flock")
 })
+
+// READ-042
+describe("a message read while it is written", () => {
+  const part = (text: string, extra: object = {}) => reading(text, { stream: "m", open: true, client: "a", sessionID: "s", ...extra })
+  const whole = (text: string, extra: object = {}) => part(text, { open: false, ...extra })
+
+  test("each paragraph once, waiting where the voice is ahead, then what follows", async () => {
+    player.cutIn(part("One"), false)
+    player.enqueue(reading("Next"))
+    await settle()
+    player.enqueue(part("One\nTwo"))
+    await finish()
+    await finish()
+    expect(spoken).toEqual(["One", "Two"])
+    expect(player.state).toEqual({ speaking: true, sessionID: "s" })
+    player.enqueue(part("One\nTwo"))
+    player.enqueue(whole("One\nTwo\nThree", { key: "id" }))
+    await settle()
+    expect(player.state.key).toBe("id")
+    await finish()
+    expect(spoken).toEqual(["One", "Two", "Three", "Next"])
+  })
+
+  test("its end is final, though an older part comes after it", async () => {
+    player.enqueue(part("One"))
+    player.enqueue(whole("One\nTwo"))
+    player.enqueue(part("One"))
+    await settle()
+    await finish()
+    await finish()
+    expect(spoken).toEqual(["One", "Two"])
+    expect(player.busy).toBe(false)
+  })
+
+  test("parts that come while it waits its turn are read with it", async () => {
+    player.say(reading("Before"))
+    player.enqueue(part("One"))
+    player.enqueue(whole("One\nTwo"))
+    for (let i = 0; i < 4; i++) await finish()
+    expect(spoken).toEqual(["Before", "One", "Two"])
+  })
+
+  for (const [name, end] of [
+    ["stop", () => player.stop()],
+    ["its host leaving", () => player.dropClient((id) => id === "a")],
+  ] as const)
+    for (const silent of [false, true])
+      test(`${name} ends it for good, ${silent ? "waiting for text" : "in a paragraph"}`, async () => {
+        player.enqueue(part("One"))
+        await settle()
+        if (silent) await finish()
+        end()
+        await settle()
+        expect(player.state).toEqual({ speaking: false })
+        player.enqueue(part("One\nTwo"))
+        player.cutIn(whole("One\nTwo\nThree"), false)
+        await settle()
+        expect(spoken).toEqual(["One"])
+        expect(player.busy).toBe(false)
+      })
+
+  for (const finishes of [false, true])
+    for (const silent of [false, true])
+      test(`a new message cuts in ${finishes ? "after the paragraph" : "at once"}, ${silent ? "waiting for text" : "in a paragraph"}`, async () => {
+        player.enqueue(part("One\nTwo"))
+        await settle()
+        if (silent) {
+          await finish()
+          await finish()
+        }
+        player.cutIn(reading("New"), finishes)
+        player.enqueue(whole("One\nTwo\nThree"))
+        if (finishes && !silent) await finish()
+        await Bun.sleep(SWITCH_GAP_MS + 30)
+        expect(spoken).toEqual(silent ? ["One", "Two", "New"] : ["One", "New"])
+        await finish()
+        expect(player.busy).toBe(false)
+      })
+
+  test("dropping one that waits for text lets the next play on", async () => {
+    player.enqueue(part("One"))
+    player.enqueue(reading("Next", { client: "b" }))
+    await settle()
+    await finish()
+    player.dropClient((id) => id === "a")
+    await settle()
+    expect(spoken).toEqual(["One", "Next"])
+    expect(output().killed).toBe(false)
+    expect(player.busy).toBe(true)
+  })
+
+  test("the session's next message ends one that nobody ended; a question elsewhere doesn't", async () => {
+    player.enqueue(part("One"))
+    await settle()
+    await finish()
+    player.enqueue(reading("Question", { client: "a", sessionID: "s" }))
+    await settle()
+    expect(spoken).toEqual(["One"])
+    player.enqueue(part("Second", { stream: "n" }))
+    await settle()
+    await finish()
+    expect(spoken).toEqual(["One", "Question", "Second"])
+  })
+
+  test("one that never ends gives way after a while", async () => {
+    player = createPlayer((state) => states.push(state), { spawn, waitMs: 30 })
+    player.enqueue(part("One"))
+    player.enqueue(reading("Next"))
+    await settle()
+    await finish()
+    await Bun.sleep(50)
+    expect(spoken).toEqual(["One", "Next"])
+  })
+
+  test("the rest of one whose beginning went to another daemon isn't read", async () => {
+    player.enqueue(whole("One\nTwo", { continues: true }))
+    await settle()
+    expect(spoken).toEqual([])
+    expect(player.busy).toBe(false)
+  })
+})

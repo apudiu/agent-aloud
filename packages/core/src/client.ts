@@ -202,7 +202,7 @@ export function createClient(options: ClientOptions): Speaker & { close(): void 
           // It finishes what it is reading first, however long that takes. Listen meanwhile: to show that
           // reading, and to hear the user's Stop.
           if (!stream) await listen()
-          draining = !!stream
+          drain()
           if (!start) return draining
           if (!hello.draining) await request("/quit", { version: VERSION }).catch(() => {})
           deadline = Date.now() + START_MS
@@ -234,6 +234,17 @@ export function createClient(options: ClientOptions): Speaker & { close(): void 
     const running = attempt().finally(() => (connecting = undefined))
     connecting = running
     return running
+  }
+
+  // The queue waits for the next daemon, while the one that makes way may still read a message and wait for the
+  // rest of it (READ-042). The next one ignores what comes twice.
+  const passOn = ({ body }: Extract<Item, { path: "/play" }>) => {
+    if (body.reading.continues) void request("/play", body).catch(() => {})
+  }
+  function drain() {
+    const known = draining
+    draining = !!stream
+    if (draining && !known) for (const item of queue) if (item.path === "/play") passOn(item)
   }
 
   // Sends the queue one request at a time, so nothing overtakes.
@@ -268,7 +279,7 @@ export function createClient(options: ClientOptions): Speaker & { close(): void 
       if (item.path !== "/play" || status < 300) return
       // 503: it is making way for a newer one, and didn't take the reading.
       if (status === 503) {
-        draining = !!stream
+        drain()
         retry(item)
       } else log(dir, `[client] ${item.path} refused: ${status}`)
     } catch (err) {
@@ -293,8 +304,11 @@ export function createClient(options: ClientOptions): Speaker & { close(): void 
     queue.push(item)
     void pump()
   }
-  const play = (how: Play["how"], reading: Reading, finish?: boolean) =>
-    add({ path: "/play", tries: 0, drops, body: { client: id, how, finish, reading } })
+  const play = (how: Play["how"], reading: Reading, finish?: boolean) => {
+    const item = { path: "/play" as const, tries: 0, drops, body: { client: id, how, finish, reading } }
+    if (draining) passOn(item)
+    add(item)
+  }
   const dropPlays = () => {
     drops++
     queue = queue.filter((item) => item.path !== "/play")

@@ -14,6 +14,8 @@ function daemon(on: any) {
     hello: { protocol: 1, version: 99, draining: false } as object | undefined,
     // The status for `/session`, or the error it breaks with.
     answer: 200 as number | string,
+    // Whether it says it reads the message being written.
+    begun: false,
     hasBun: true,
     toasts: [] as string[],
     streams: 0,
@@ -60,7 +62,7 @@ function daemon(on: any) {
       return { deny: control.answer }
     }
     if (control.answer === 200) events.push(JSON.parse(e.init.body).event)
-    return reply(control.answer, control.answer === 200 ? '{"reply":true,"answer":true}' : '')
+    return reply(control.answer, control.answer === 200 ? JSON.stringify({ reply: true, answer: true, begun: control.begun }) : '')
   })
   return control
 }
@@ -112,7 +114,8 @@ test("Stop elsewhere takes back readings that wait here, not what the user set (
   at.answer = 200
   at.hello = { protocol: 1, version: 99, draining: false }
   await until(() => at.types().includes('speak'))
-  expect(at.types()).not.toContain('turn-end')
+  // The end of the turn still ends its messages (READ-042), but isn't one to read.
+  expect(at.events.filter(({ type }) => type === 'turn-end').map(({ ok }) => ok)).toEqual([false])
 })
 
 test('without Bun it says so once, and connects when a daemon turns up (HOST-008)', async ($, on) => {
@@ -125,4 +128,94 @@ test('without Bun it says so once, and connects when a daemon turns up (HOST-008
   expect(at.toasts.length).toBe(1)
   at.hello = { protocol: 1, version: 99, draining: false }
   await until(() => at.streams > 0)
+})
+
+// READ-042
+const chunks = (on: any, list: (string | object)[]) =>
+  on('turn.step', async function* () {
+    let ref = 0
+    for (const item of list) yield typeof item === 'string' ? { kind: 'text', ref: ++ref, index: 0, text: item } : { ref: ++ref, ...item }
+    return { turnId: 't', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
+  })
+const step = async ($: any, agentId?: string) => {
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1, ...(agentId ? { agentId } : {}) }));
+}
+const writing = (events: any[]) => events.filter(({ type }) => type === 'writing')
+
+test('a message is sent on each time another paragraph begins, and each block of text is a message', async ($, on) => {
+  const at = daemon(on)
+  at.holds = true
+  at.begun = true
+  chunks(on, ['One.', '\n', '\n', 'T', 'wo.\n\n', '```\n', 'x', { kind: 'text', index: 1, text: 'One.\n\n1. a' }, { kind: 'text', index: 1, text: 'b' }])
+  await begin($)
+  await type($)
+  await until(() => at.types().includes('prompt'))
+  await step($)
+  await until(() => writing(at.events).length === 3)
+  expect(writing(at.events).map(({ text }) => text)).toEqual(['One.\n\nT', 'One.\n\nTwo.\n\n```\nx', 'One.\n\n1. a'])
+  const [first, second, again] = writing(at.events)
+  expect(first.id === second.id && again.id !== first.id).toBe(true)
+  // A daemon started since learns that it was begun.
+  expect(first.begun).toBeUndefined()
+  expect(second.begun).toBe(true)
+})
+
+test("a subagent's messages aren't sent while they are written, nor any without a daemon", async ($, on) => {
+  const at = daemon(on)
+  at.holds = true
+  chunks(on, ['One.\n\nTwo'])
+  await begin($)
+  await type($)
+  await until(() => at.types().includes('prompt'))
+  await step($, 'agent')
+  await end($, 'done')
+  await until(() => at.types().includes('turn-end'))
+  expect(writing(at.events)).toEqual([])
+})
+
+test('a daemon started in mid-message is told of every later part that the message was begun', async ($, on) => {
+  const at = daemon(on)
+  at.holds = true
+  // Only the first daemon knows the message; the next one takes over after the first part.
+  Object.defineProperty(at, 'begun', { get: () => writing(at.events).length === 1 })
+  chunks(on, ['One.\n\nTwo', '.\n\nThree.', '\n\nFour.', '\n\nFive.'])
+  await begin($)
+  await type($)
+  await until(() => at.types().includes('prompt'))
+  await step($)
+  await until(() => writing(at.events).length === 4)
+  expect(writing(at.events).map(({ begun }) => begun)).toEqual([undefined, true, true, true])
+})
+
+test('an update that Claude Code shows as a summary is a message; other thinking stays private (READ-043)', async ($, on) => {
+  const at = daemon(on)
+  at.holds = true
+  on('session.append', (_: any, e: any, next: any) => next(e))
+  on('ui.render', { component: 'AssistantMessage' }, ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  chunks(on, [{ kind: 'tool', index: 1, id: 'c', name: 'Bash' }])
+  await begin($)
+  await type($)
+  await until(() => at.types().includes('prompt'))
+  const think = (uuid: string, thinking: string) =>
+    $.session.append({
+      message: { role: 'assistant', content: [{ type: 'thinking', thinking, signature: 's' }] },
+      door: 'response', origin: { kind: 'model', model: 'm' }, uuid,
+    } as any)
+  const draw = async (id: string, props: object) => {
+    const ui = await $.ui.mount({ plugin: 'agent-aloud', component: 'AssistantMessage', requestId: id, surface: 'terminal', props: { isFirstOfReply: true, ...props } } as any)
+    await ui.unmount()
+  }
+  await step($)
+  await think('private', 'Hm.')
+  await think('shown', 'Checking the build.')
+  await draw('shown', { text: 'Checking the build.', isSummary: true })
+  // Drawn again, and one from before this turn.
+  await draw('shown', { text: 'Checking the build.', isSummary: true })
+  await draw('old', { text: 'Long ago.', isSummary: true })
+  await end($, '')
+  await until(() => at.types().includes('turn-end'))
+  expect(at.events.filter(({ type }) => type === 'text')).toEqual([{ type: 'text', id: 'shown', text: 'Checking the build.' }])
 })

@@ -247,3 +247,20 @@ agent-aloud shall keep the switches for the speaker under replies (CTL-016) and 
 | Status | Verified |
 | Source | User, 2026-12-27, T-012 |
 | Verification | Test: each switch and its project key take effect; `/speak reset` turns both on |
+
+### SET-019 · Streaming read
+
+agent-aloud shall offer an app setting named "Streaming read", on by default, in OpenCode's Settings page and
+Claude Code's pane, that turns reading a message while it is written (READ-042) on and off; off, a message is read
+once it is finished. Its description shall say what it does to the voices: "Starts speaking as soon as a message's
+second paragraph begins, instead of when the message is finished. Messages read this way always use the primary
+voice, even progress updates. Works when every message is read." The pane has one line for it: "Reads while
+writing, in the primary voice."
+
+| Attribute | Value |
+|---|---|
+| Rationale | Some prefer a message without pauses, or every update in the secondary voice |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-27, T-016 |
+| Verification | Test: off waits for the end; default by unit test; demonstration: the switch in both apps |

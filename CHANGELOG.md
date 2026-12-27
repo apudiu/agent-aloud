@@ -6,7 +6,7 @@ All notable changes to agent-aloud. The format follows
 
 ## [Unreleased]
 
-## [0.5.2] - 2026-12-27
+## [0.5.3] - 2026-12-27
 
 First release: hear replies from OpenCode (desktop app and terminal) and Claude Code (terminal) read aloud
 with a local Piper voice. Linux only.
@@ -16,8 +16,11 @@ with a local Piper voice. Linux only.
 - One-line install from GitHub for both apps, with nothing to build (README, Install).
 - Automatic reading, turned on per project with `/speak on`, in three modes: first paragraph, full final
   reply, or every message as it's written.
+- Long replies start sounding while they are still being written, from their second paragraph on ("Streaming
+  read", on by default).
 - One voice at a time across every app, session and project: a small background program plays all readings,
   starts by itself and leaves after 10 idle minutes.
+- Updates that Claude Code marks "summary" are read like any other.
 - Questions the agent asks are read aloud with their recommended answers. Questions in sessions you aren't
   viewing, and from subagents, are announced as "<session> has a question."
 - An optional secondary voice, with its own speed, for the agent's progress updates.
@@ -33,5 +36,5 @@ with a local Piper voice. Linux only.
   reply and above questions, and `/speak selection` to read the text you selected. With several tabs open, only the one you used last is read; closing a tab stops
   its reading.
 
-[Unreleased]: https://github.com/apudiu/agent-aloud/compare/v0.5.2...HEAD
-[0.5.2]: https://github.com/apudiu/agent-aloud/releases/tag/v0.5.2
+[Unreleased]: https://github.com/apudiu/agent-aloud/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/apudiu/agent-aloud/releases/tag/v0.5.3

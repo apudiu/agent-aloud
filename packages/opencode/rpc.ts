@@ -275,6 +275,25 @@ export const Speak = Rpc.define({
       },
       output: empty,
     },
+    // Read a message while it is written (READ-042).
+    streaming: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { streaming: { type: "boolean" } },
+        required: ["streaming"],
+        additionalProperties: false,
+      },
+    },
+    setStreaming: {
+      input: {
+        type: "object",
+        properties: { streaming: { type: "boolean" } },
+        required: ["streaming"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
   },
   events: {
     changed: { schema: state },

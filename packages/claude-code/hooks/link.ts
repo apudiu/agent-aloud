@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Settings } from '../types'
 
 // Core's VERSION and PROTOCOL (packages/core/src/protocol.ts); core's mod.test.ts keeps them the same.
-export const VERSION = 6
+export const VERSION = 7
 export const PROTOCOL = 1
 
 const TIMEOUT_MS = 2000
@@ -27,7 +27,9 @@ export type SessionEvent =
   | { type: 'active'; at: number }
   | { type: 'prompt' }
   | { type: 'text'; id: string; text: string }
-  | { type: 'tool'; asks: boolean }
+  // The message being written, all of it so far (READ-042); `id` names it until its own is known.
+  | { type: 'writing'; id: string; text: string }
+  | { type: 'tool'; asks: boolean; isNext?: boolean }
   | { type: 'turn-end'; ok: boolean; id?: string; answer: string }
   | { type: 'question'; id: string; question: string; answers: Answer[]; subagent: boolean }
   | { type: 'question-closed'; id: string }
@@ -69,6 +71,8 @@ let usedAt = 0
 let onAnswer: (speakers: { reply: boolean; answer: boolean }) => Promise<void> = async () => {}
 // Counts the user's stops, so readings asked for before one aren't sent after it.
 let stops = 0
+// The message a daemon said it reads while it is written, as last sent. A daemon started since mustn't start over.
+let begun = ''
 const places = new Map<string, { project: string; root: string }>()
 
 export const setTitle = (value: string | undefined) => {
@@ -140,7 +144,20 @@ async function place($: EngineInterface) {
 // What the user's Stop takes back. Settings and `/speak on` go through.
 function isReading(event: SessionEvent) {
   if (event.type === 'speak') return event.args === 'again'
-  return ['text', 'turn-end', 'question', 'read', 'read-question'].includes(event.type)
+  return ['text', 'writing', 'turn-end', 'question', 'read', 'read-question'].includes(event.type)
+}
+
+const isBegun = (event: SessionEvent) =>
+  (event.type === 'text' || event.type === 'writing') && !!begun && event.text.trim().startsWith(begun)
+
+// What waits in the queue, in order.
+const queued: { event: SessionEvent; session: Promise<object> }[] = []
+
+// The queue waits for the next daemon, but the reading to stop is this one's, and so is the rest of a message it
+// reads. The next hears it too, in turn, and ignores what it needn't know.
+function passOn($: EngineInterface, { event, session }: (typeof queued)[number]) {
+  if (['prompt', 'left', 'question-closed', 'turn-end'].includes(event.type) || isBegun(event))
+    void session.then((session) => call($, '/session', { client, session, event })).catch(() => {})
 }
 
 // Sends what happened, one at a time and in order.
@@ -150,18 +167,34 @@ export function report($: EngineInterface, event: SessionEvent): Promise<unknown
   const session = place($)
   session.catch(() => {})
   if (event.type === 'active') usedAt = event.at
-  // The queue waits for the next daemon, but the reading to stop is this one's. The next hears it too, in turn.
-  if (draining && ['prompt', 'left', 'question-closed'].includes(event.type))
-    void session.then((session) => call($, '/session', { client, session, event })).catch(() => {})
+  const item = { event, session }
+  if (draining) passOn($, item)
+  queued.push(item)
   queue = queue
     .then(async () => {
+      queued.shift()
+      // No daemon to read along; the whole message comes later.
+      if (event.type === 'writing' && !connected) return
       for (let attempt = 0; attempt < 3; attempt++) {
         if (!(await ready($))) return
-        if (asked !== stops && isReading(event)) return
-        const sent = await call($, '/session', { client, session: await session, event })
-        if (typeof sent === 'object' && sent.status === 200) return await onAnswer(JSON.parse(sent.text))
+        const isStopped = asked !== stops && isReading(event)
+        // The end of a turn also ends its messages, so it goes on, but starts nothing.
+        if (isStopped && event.type !== 'turn-end') return
+        const wasBegun = isBegun(event)
+        const body = { ...event, ...(wasBegun && { begun: true }), ...(isStopped && { ok: false }) }
+        const sent = await call($, '/session', { client, session: await session, event: body })
+        if (typeof sent === 'object' && sent.status === 200) {
+          const answer = JSON.parse(sent.text) as { reply: boolean; answer: boolean; begun?: boolean }
+          if (event.type === 'writing') begun = answer.begun || wasBegun ? event.text.trim() : ''
+          else if (event.type === 'text') begun = ''
+          return await onAnswer(answer)
+        }
         if (sent === 'late' || (typeof sent === 'object' && sent.status !== 503)) return
         connected = false
+        if (typeof sent === 'object' && !draining) {
+          draining = true
+          for (const item of queued) passOn($, item)
+        }
       }
     })
     .catch((err) => debug($, 'report', err))

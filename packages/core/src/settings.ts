@@ -39,6 +39,8 @@ export interface Config {
   openOnly: boolean
   // Say "<session> has a question." for questions in sessions that aren't read automatically (READ-017).
   announceQuestions: boolean
+  // Read a message while it is written, from its second paragraph on (READ-042).
+  streaming: boolean
   projects: string[]
   // Its speakers; OpenCode keeps its own in the desktop app (SET-018).
   claudeCode: { replyButton: boolean; answerButton: boolean }
@@ -66,6 +68,7 @@ export function defaults(): Config {
     finishParagraph: false,
     openOnly: true,
     announceQuestions: true,
+    streaming: true,
     projects: [],
     claudeCode: { replyButton: true, answerButton: true },
   }
@@ -162,7 +165,7 @@ export function readConfig(): Config {
   if (!SPEEDS.has(config.speed)) config.speed = base.speed
   if (!MODES.includes(config.mode)) config.mode = base.mode
   if (!INTERRUPTS.includes(config.interrupt)) config.interrupt = base.interrupt
-  for (const key of ["finishParagraph", "openOnly", "announceQuestions"] as const)
+  for (const key of ["finishParagraph", "openOnly", "announceQuestions", "streaming"] as const)
     if (typeof config[key] !== "boolean") config[key] = base[key]
   const speakers = raw.claudeCode as Partial<Config["claudeCode"]> | undefined
   config.claudeCode = {

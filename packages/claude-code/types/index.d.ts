@@ -10,6 +10,7 @@ export type Settings = {
   secondarySpeed: number
   openOnly: boolean
   announceQuestions: boolean
+  streaming: boolean
   replyButton: boolean
   answerButton: boolean
   voices: string[]

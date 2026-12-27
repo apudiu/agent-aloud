@@ -364,7 +364,7 @@ test.concurrent("a session whose process ends goes silent at once; one that only
   const session = { id: "s", project: dir, root: dir }
   const event = { type: "read", id: "x", text: "Going ~30", update: false }
   const sent = await fetch("http://d/session", { unix, method: "POST", body: JSON.stringify({ client: "mod", session, event }) } as RequestInit)
-  expect(await sent.json()).toEqual({ reply: true, answer: true })
+  expect(await sent.json()).toEqual({ reply: true, answer: true, begun: false })
   await until(() => heard().length === 1)
   other.speaker.enqueue(reading("Next ~0.2"))
   first.abort()
@@ -507,4 +507,52 @@ test.concurrent("what isn't a reading is refused", async () => {
     expect((await play(bad)).status).toBe(400)
   expect((await play(good)).status).toBe(204)
   await until(() => heard().length === 1)
+})
+
+// READ-042
+const part = (text: string, extra: object = {}) => reading(text, { stream: "m", open: true, sessionID: "s", ...extra })
+
+test.concurrent("a message is read while it is written, and Stop ends it for good", async () => {
+  const { client, heard } = setup()
+  const { speaker } = client("a")
+  speaker.cutIn(part("One ~0.2"), false)
+  await until(() => heard().length === 1)
+  await Bun.sleep(400)
+  expect(speaker.state.speaking).toBe(true)
+  speaker.enqueue(part("One ~0.2\nTwo ~0.2", { continues: true }))
+  await until(() => heard().length === 2)
+  speaker.stop(true)
+  speaker.enqueue(part("One ~0.2\nTwo ~0.2\nThree ~0.2", { continues: true, open: false }))
+  speaker.enqueue(reading("After ~0.2"))
+  await until(() => heard().includes("After ~0.2"))
+  expect(heard()).toEqual(["One ~0.2", "Two ~0.2", "After ~0.2"])
+})
+
+test.concurrent("a daemon making way reads its message to the end; a new one doesn't start it over", async () => {
+  const { client, heard, dir } = setup()
+  const { speaker } = client("a")
+  speaker.enqueue(part("One ~0.3"))
+  await until(() => heard().length === 1)
+  await fetch("http://d/quit", { unix: join(dir, "speech.sock"), method: "POST", body: JSON.stringify({ version: VERSION + 1 }) } as RequestInit)
+  // Refused, so the client's queue waits for the next daemon from here on.
+  speaker.enqueue(reading("Next ~0.2"))
+  await Bun.sleep(300)
+  speaker.enqueue(part("One ~0.3\nTwo ~0.3", { continues: true }))
+  await until(() => heard().length === 2)
+  speaker.enqueue(part("One ~0.3\nTwo ~0.3\nThree ~0.3", { continues: true, open: false }))
+  await until(() => heard().includes("Next ~0.2"), 12_000)
+  await Bun.sleep(300)
+  expect(heard()).toEqual(["One ~0.3", "Two ~0.3", "Three ~0.3", "Next ~0.2"])
+})
+
+test.concurrent("the rest of a message reaches a daemon making way, though it was queued before that was known", async () => {
+  const { client, heard, dir } = setup()
+  const { speaker } = client("a")
+  speaker.enqueue(part("One ~0.2"))
+  await until(() => heard().length === 1)
+  await fetch("http://d/quit", { unix: join(dir, "speech.sock"), method: "POST", body: JSON.stringify({ version: VERSION + 1 }) } as RequestInit)
+  speaker.enqueue(reading("Next ~0.2", { sessionID: "other" }))
+  speaker.enqueue(part("One ~0.2\nTwo ~0.2", { continues: true, open: false }))
+  await until(() => heard().includes("Next ~0.2"), 12_000)
+  expect(heard()).toEqual(["One ~0.2", "Two ~0.2", "Next ~0.2"])
 })

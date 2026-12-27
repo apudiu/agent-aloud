@@ -108,7 +108,7 @@ test('`/speak settings` opens a pane whose picks are saved', async ($, on) => {
   mock.clock(on)
   const view = {
     mode: 'all', interrupt: 'model', finishParagraph: false, voice: 'one', speed: 1.4, secondaryVoice: '', secondarySpeed: 0,
-    openOnly: true, announceQuestions: true, replyButton: true, answerButton: true,
+    openOnly: true, announceQuestions: true, streaming: true, replyButton: true, answerButton: true,
     voices: ['one', 'two'], speeds: [1, 1.4, 2], voicesDir: '~/voices',
   }
   const sent = engine(on, [], view)

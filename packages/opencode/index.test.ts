@@ -394,6 +394,7 @@ describe("question playback", () => {
       openOnly: true,
       claudeCode: { replyButton: true, answerButton: true },
       announceQuestions: true,
+      streaming: true,
       projects: [root],
     })
     expect(sent).toContain("reset")
@@ -422,6 +423,7 @@ describe("question playback", () => {
       setFinishParagraph: { finishParagraph: true },
       setOpenOnly: { openOnly: false },
       setAnnounceQuestions: { announceQuestions: false },
+      setStreaming: { streaming: false },
       setVoice: { voice: SECOND },
       setSecondaryVoice: { secondaryVoice: SECOND },
       setSecondarySpeed: { secondarySpeed: 2 },
@@ -691,6 +693,133 @@ describe("question playback", () => {
       writeSettings()
       await write("Right away.")
       expect(voices).toEqual(["en_US-amy-medium"])
+    })
+
+    // READ-042
+    describe("while it is written", () => {
+      const all = { mode: "all" }
+      const delta = (text: string) => event("text.delta", { ordinal: 0, delta: text })
+      const second = async () => ({
+        off: await plugin.setup({
+          location: { directory: root, project: { id: "prj_1", canonical: root, directory: root } },
+          session: { get: async ({ sessionID }: any) => ({ data: sessions.get(sessionID) }), context: async () => ({ data: [] }) },
+          command: { transform: async () => {} },
+          rpc: { register: async () => ({ events: { emit: async () => {} }, dispose: async () => {} }) },
+          event: { subscribe },
+        }),
+      })
+
+      test("reads from the second paragraph on, each paragraph once, in the primary voice", async () => {
+        writeSettings({ ...all, secondaryVoice: SECOND })
+        await event("text.started", { ordinal: 0 })
+        await delta("One.\n")
+        await delta("\n")
+        expect(spoken).toEqual([])
+        await delta("Tw")
+        expect(spoken).toEqual(["One."])
+        await finish()
+        await delta("o.\n\nThree")
+        await event("text.ended", { ordinal: 0, text: "One.\n\nTwo.\n\nThree." })
+        await tool("shell")
+        await finish()
+        await finish()
+        await finish()
+        expect(spoken).toEqual(["One.", "Two.", "Three."])
+        expect(voices).toEqual(Array(3).fill("en_US-amy-medium"))
+        expect(player.busy).toBe(false)
+      })
+
+      test("one paragraph waits for its kind; with the setting off, so does everything", async () => {
+        writeSettings({ ...all, secondaryVoice: SECOND, streaming: false })
+        await event("text.started", { ordinal: 0 })
+        await delta("One.\n\nTwo")
+        expect(spoken).toEqual([])
+        writeSettings({ ...all, secondaryVoice: SECOND })
+        message = `msg_${++step}`
+        await event("text.started", { ordinal: 0 })
+        await delta("Looking.")
+        await event("text.ended", { ordinal: 0, text: "Looking." })
+        await tool("shell")
+        expect(spoken).toEqual(["Looking."])
+        expect(voices).toEqual([SECOND])
+      })
+
+      test("Stop in mid-message silences the rest of it", async () => {
+        writeSettings(all)
+        await event("text.started", { ordinal: 0 })
+        await delta("One.\n\nTwo")
+        await rpc.stop()
+        await delta(".\n\nThree")
+        await event("text.ended", { ordinal: 0, text: "One.\n\nTwo.\n\nThree." })
+        await event("step.ended", { finish: "stop" })
+        expect(spoken).toEqual(["One."])
+        expect(player.busy).toBe(false)
+      })
+
+      test("a turn that breaks off ends its message, and another session's end doesn't", async () => {
+        writeSettings(all)
+        await event("text.started", { ordinal: 0 })
+        await delta("One.\n\nTwo")
+        await finish()
+        await push("session.execution.interrupted", { sessionID: "ses_back", reason: "user" })
+        expect(player.busy).toBe(true)
+        await delta(".\n\nThree")
+        expect(spoken).toEqual(["One.", "Two."])
+        await finish()
+        await push("session.execution.interrupted", { sessionID: "ses_view", reason: "user" })
+        expect(player.busy).toBe(false)
+      })
+
+      test("two instances of the project read it once, though one is slow", async () => {
+        writeSettings(all)
+        const { off } = await second()
+        lookup = 30
+        await event("text.started", { ordinal: 0 })
+        await delta("One.\n\nTwo")
+        await event("text.ended", { ordinal: 0, text: "One.\n\nTwo." })
+        await Bun.sleep(80)
+        await finish()
+        await finish()
+        off()
+        streams.splice(1)
+        expect(spoken).toEqual(["One.", "Two."])
+        expect(player.busy).toBe(false)
+      })
+
+      test("a mode picked in mid-message doesn't read it again at the end of the turn", async () => {
+        writeSettings(all)
+        await event("text.started", { ordinal: 0 })
+        await delta("One.\n\nTwo")
+        writeSettings({ mode: "full" })
+        await event("text.ended", { ordinal: 0, text: "One.\n\nTwo." })
+        context = [{ type: "assistant", content: [{ type: "text", text: "One.\n\nTwo." }] }]
+        await push("session.execution.succeeded", { sessionID: "ses_view" })
+        for (let i = 0; i < 4; i++) await finish()
+        expect(spoken).toEqual(["One.", "Two."])
+      })
+
+      // READ-019
+      test("another version's client is closed and replaced, this one's is kept", async () => {
+        let closes = 0
+        const old = { ...speaker, close: () => closes++ }
+        shared.speaker = old
+        shared.speakerVersion = 6
+        const { off } = await second()
+        expect(closes).toBe(1)
+        expect(shared.speaker).not.toBe(old)
+        const now = shared.speaker
+        const { off: offAgain } = await second()
+        expect(shared.speaker).toBe(now)
+        off()
+        offAgain()
+        streams.splice(1)
+      })
+
+      test("the switch is saved", async () => {
+        expect(await rpc.streaming()).toEqual({ streaming: true })
+        await rpc.setStreaming({ streaming: false })
+        expect(await rpc.streaming()).toEqual({ streaming: false })
+      })
     })
 
     // READ-031, SET-013

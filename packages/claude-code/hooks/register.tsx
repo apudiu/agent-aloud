@@ -25,6 +25,10 @@ let isAttended = true
 // The turn's last message, whose speaker shows the final reply being read.
 let lastText: string | undefined
 let openQuestion: string | undefined
+// Thinking with text, by its row. Claude Code shows some as an update, marked "summary", and keeps the rest to
+// itself; only drawing it tells which (READ-043). The value says whether the tool after it asks the user, once
+// there is one.
+const thoughts = new Map<string, { asks?: boolean }>()
 
 // This is now the tab the user is in (READ-037).
 async function used($: EngineInterface) {
@@ -175,11 +179,29 @@ export const register: Register = (on) => {
     const step = next(e)
     if (!isOn || e.agentId) return yield* step
     // The agent goes on without a tool, as after a Stop hook: what it wrote was an update (READ-026).
-    if (e.index > 0) report($, { type: 'tool', asks: false })
+    if (e.index === 0) thoughts.clear()
+    if (e.index > 0) report($, { type: 'tool', asks: false, isNext: true })
+    let message = { id: '', block: -1, text: '', paragraphs: 1 }
     for (;;) {
       const { done, value } = await step.next()
       if (done) return value
-      if (value.kind === 'tool') report($, { type: 'tool', asks: value.name === QUESTION })
+      // One comes before every block, also when a response that broke off is asked for again.
+      if (value.kind === 'engine') message.block = -1
+      if (value.kind === 'text') {
+        if (value.index !== message.block) message = { id: crypto.randomUUID(), block: value.index, text: '', paragraphs: 1 }
+        message.text += value.text
+        // Another paragraph has begun, so the one before it is finished (READ-042).
+        const paragraphs = message.text.split(/\n\s*\n/)
+        if (paragraphs.length > message.paragraphs && /[a-z]/i.test(paragraphs.at(-1)!)) {
+          message.paragraphs = paragraphs.length
+          report($, { type: 'writing', id: message.id, text: message.text })
+        }
+      }
+      if (value.kind === 'tool') {
+        const asks = value.name === QUESTION
+        for (const thought of thoughts.values()) thought.asks ??= asks
+        report($, { type: 'tool', asks })
+      }
       yield value
     }
   })
@@ -191,7 +213,7 @@ export const register: Register = (on) => {
       if (text) {
         lastText = e.uuid
         report($, { type: 'text', id: e.uuid, text })
-      }
+      } else if (e.message.content.some((block) => block.type === 'thinking' && block.thinking)) thoughts.set(e.uuid, {})
     }
     return next(e)
   })
@@ -230,9 +252,16 @@ export const register: Register = (on) => {
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    const thought = e.surface === 'terminal' && e.props.isSummary ? thoughts.get(e.requestId) : undefined
+    if (thought) {
+      thoughts.delete(e.requestId)
+      report($, { type: 'text', id: e.requestId, text: e.props.text })
+      // Drawn after the tool that says which voice reads it.
+      if (thought.asks !== undefined) report($, { type: 'tool', asks: thought.asks })
+    }
     const drawn = await next(e)
     // Outside fullscreen the terminal reports no clicks, so a speaker there would do nothing.
-    if (e.surface !== 'terminal' || !e.viewport?.isFullscreen || e.props.isSummary || !/[a-z]/i.test(e.props.text)) return drawn
+    if (e.surface !== 'terminal' || !e.viewport?.isFullscreen || !/[a-z]/i.test(e.props.text)) return drawn
     const { value: shown = BOTH } = await $.state.get(speakers)
     if (!shown.reply) return drawn
     const { Box, Button } = $.ui.resolve(e)

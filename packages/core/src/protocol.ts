@@ -9,7 +9,7 @@ export { socketPath } from "./place.ts"
 
 // Raised on every change to core's code that a running daemon should pick up; only a newer host replaces
 // an older daemon, so two hosts with different versions don't take turns restarting it.
-export const VERSION = 6
+export const VERSION = 7
 // Raised when requests or events change so that older code can't talk to newer.
 export const PROTOCOL = 1
 

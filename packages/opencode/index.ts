@@ -10,6 +10,7 @@ import { homedir } from "node:os"
 import { createClient, type Speaker } from "agent-aloud-core/client"
 import { effective as effectiveIn, runCommand, UNREADABLE } from "agent-aloud-core/commands"
 import type { PlayerState, Reading, Sound } from "agent-aloud-core/player"
+import { VERSION } from "agent-aloud-core/protocol"
 import {
   appVoice,
   installed,
@@ -24,7 +25,7 @@ import {
   SPEEDS,
   UnreadableSettings,
 } from "agent-aloud-core/settings"
-import { announcement, firstParagraph, questionReading, wholeReply, type Answer } from "agent-aloud-core/text"
+import { announcement, firstParagraph, questionReading, wholeReply, writtenSoFar, type Answer } from "agent-aloud-core/text"
 import { Speak } from "./rpc.ts"
 
 // How long a message may wait for its kind before it reads in the primary voice (READ-030).
@@ -36,7 +37,9 @@ type Emit = (name: "changed" | "reset", data: object) => Promise<void>
 // The server loads one plugin instance per location, all in one process: share the voice's client and the
 // seen-event set, so a reply is spoken once and a reload keeps the reading (READ-019).
 interface Shared {
-  speaker?: Speaker
+  speaker?: Speaker & { close?(): void }
+  // Core's version that speaker is of.
+  speakerVersion?: number
   // The session each desktop window shows, with when the window last reported it.
   windows: Map<string, { ids: string[]; at: number }>
   // Questions answered or dismissed; their readings are skipped if they haven't started (READ-016).
@@ -47,6 +50,10 @@ interface Shared {
   // Steps by assistant message ID, with the messages waiting for their kind (READ-026).
   steps: Map<string, Step>
   holdMs: number
+  // Messages read while they are written (READ-042), and those written whole, by writtenKey.
+  written: Map<string, Written>
+  // Whether each session's last message was read that way, so a change of the mode doesn't read it again.
+  streamed: Map<string, boolean>
   // Counts stops and new asked-for readings, so one that waited on a lookup yields to a later one.
   stops: number
   seen: Set<string>
@@ -58,6 +65,8 @@ shared.closedForms ??= new Set()
 shared.openForms ??= new Map()
 shared.steps ??= new Map()
 shared.holdMs ??= HOLD_MS
+shared.written ??= new Map()
+shared.streamed ??= new Map()
 shared.stops ??= 0
 shared.seen ??= new Set()
 shared.senders ??= new Set()
@@ -83,7 +92,13 @@ function stopOldPlayer() {
 }
 
 // One per server process, made by the first instance and kept through reloads.
+// Another version's client may not replace a daemon too old for this one, so an update in place makes a new one.
 function speaker(): Speaker {
+  if (shared.speaker && shared.speakerVersion !== VERSION) {
+    shared.speaker.close?.()
+    shared.speaker = undefined
+  }
+  shared.speakerVersion = VERSION
   return (shared.speaker ??= createClient({
     id: `opencode-${process.pid}-${crypto.randomUUID()}`,
     onState: (state) => send("changed", state),
@@ -276,6 +291,38 @@ function hold(
   }
   step.held.push(held)
   settle(messageID)
+}
+
+// A message in writing or written, shared so that any instance can go on with it.
+interface Written {
+  sessionID: string
+  messageID: string
+  // As last sent; none for a message that wasn't read while it was written.
+  reading?: Reading
+  isWhole: boolean
+}
+const writtenKey = (messageID: string, ordinal: number) => `${messageID}:${ordinal}`
+
+function setWritten(key: string, written: Written) {
+  // Oldest first: another instance may still be about to handle the latest.
+  for (const [old, { isWhole }] of shared.written) {
+    if (shared.written.size < 200) break
+    if (isWhole) shared.written.delete(old)
+  }
+  shared.written.set(key, written)
+}
+
+// Passes on more of a message whose reading began. The daemon ignores it once that reading was stopped.
+function continueReading(written: Written, text: string, isWhole: boolean) {
+  if (!written.reading || written.isWhole || (!isWhole && text.length <= written.reading.text.length)) return
+  if (text.length > written.reading.text.length) written.reading.text = text
+  written.isWhole = isWhole
+  speaker().enqueue({ ...written.reading, open: !isWhole, continues: true })
+}
+
+// No more text comes for these, even if the event that says so was missed.
+function endWriting(match: (written: Written) => boolean) {
+  for (const written of shared.written.values()) if (match(written)) continueReading(written, "", true)
 }
 
 // The turn is over: what still waits in its steps is final.
@@ -490,6 +537,11 @@ export default {
         saveConfig({ announceQuestions })
         return {}
       }),
+      streaming: async () => ({ streaming: readConfig().streaming }),
+      setStreaming: saving(async (input) => {
+        saveConfig({ streaming: (input as { streaming: boolean }).streaming === true })
+        return {}
+      }),
       finishParagraph: async () => ({ finishParagraph: readConfig().finishParagraph }),
       setFinishParagraph: saving(async (input) => {
         saveConfig({ finishParagraph: (input as { finishParagraph: boolean }).finishParagraph === true })
@@ -518,6 +570,7 @@ export default {
           "session.execution.failed",
           "session.execution.interrupted",
           "session.text.started",
+          "session.text.delta",
           "session.text.ended",
           "session.tool.input.started",
           "session.step.ended",
@@ -528,6 +581,8 @@ export default {
         ],
         signal: controller.signal,
       })
+      // This instance's copies of the messages being written.
+      const drafts = new Map<string, { sessionID: string; text: string; paragraphs: number }>()
       // Handled one at a time, so live messages queue in the order they were written.
       for await (const event of events) {
         const received = Date.now()
@@ -540,6 +595,49 @@ export default {
           // What follows a message decides its voice (READ-026). Recorded for every session and settled by
           // any instance, before the checks below, so switching sessions mid-step doesn't strand a message.
           const data = event.data
+          const key = writtenKey(data.assistantMessageID, data.ordinal)
+          if (event.type === "session.text.started") drafts.set(key, { sessionID: data.sessionID, text: "", paragraphs: 1 })
+          if (event.type === "session.text.delta") {
+            // Without its start, the beginning is missing.
+            const draft = drafts.get(key)
+            if (!draft) continue
+            draft.text += data.delta
+            // Another paragraph has begun, so the one before it is finished (READ-042).
+            const paragraphs = draft.text.split(/\n\s*\n/)
+            if (paragraphs.length <= draft.paragraphs || !/[a-z]/i.test(paragraphs.at(-1)!)) continue
+            draft.paragraphs = paragraphs.length
+            const text = writtenSoFar(draft.text)
+            const begun = shared.written.get(key)
+            if (begun) continueReading(begun, text, false)
+            if (begun || !text) continue
+            const { sessionID, assistantMessageID: messageID } = data
+            const now = effective()
+            if (!now.enabled || now.mode !== "all" || !now.streaming) continue
+            if (now.openOnly && !openInApp(sessionID)) continue
+            // Another instance may have begun or finished it during the lookup.
+            if (!(await ownsSession(sessionID)) || shared.written.has(key)) continue
+            // Older messages whose kind isn't known yet go first.
+            for (const [id, step] of shared.steps)
+              if (step.sessionID === sessionID && step.held.length) {
+                for (const held of step.held) held.expired = true
+                settle(id)
+              }
+            endWriting((written) => written.sessionID === sessionID)
+            const reading: Reading = { text, sound: now.sound, sessionID, stream: key, open: true }
+            setWritten(key, { sessionID, messageID, reading, isWhole: false })
+            if (now.byModel) speaker().cutIn({ ...reading }, now.finishParagraph)
+            else speaker().enqueue({ ...reading })
+            continue
+          }
+          if (event.type === "session.text.ended") {
+            drafts.delete(key)
+            const begun = shared.written.get(key)
+            if (begun?.reading) continueReading(begun, wholeReply(data.text), true)
+            else setWritten(key, { sessionID: data.sessionID, messageID: data.assistantMessageID, isWhole: true })
+            if (shared.streamed.size > 500) shared.streamed.clear()
+            if (wholeReply(data.text)) shared.streamed.set(data.sessionID, !!begun?.reading)
+            if (begun?.reading) continue
+          }
           if (event.type === "session.text.started" || event.type === "session.tool.input.started") {
             const mark = event.type === "session.text.started" ? { text: data.ordinal } : { tool: String(data.name) }
             stepOf(data.assistantMessageID, data.sessionID).marks.set(event.id, mark)
@@ -551,10 +649,13 @@ export default {
             if (step && event.type === "session.step.ended") step.finish = data.finish
             else if (step) step.closed = true
             settle(data.assistantMessageID)
+            endWriting((written) => written.messageID === data.assistantMessageID)
             continue
           }
           if (event.type !== "session.execution.started" && event.type.startsWith("session.execution.")) {
             closeSession(data.sessionID)
+            endWriting((written) => written.sessionID === data.sessionID)
+            for (const [key, { sessionID }] of drafts) if (sessionID === data.sessionID) drafts.delete(key)
             if (event.type !== "session.execution.succeeded") continue
           }
           const { enabled, mode, byModel, byUser, finishParagraph, openOnly, announceQuestions, sound, secondary } = effective()
@@ -607,6 +708,8 @@ export default {
             else read(reading)
             continue
           }
+          // Read already, though the mode changed meanwhile.
+          if (shared.streamed.get(sessionID)) continue
           const messages = await ctx.session.context({ sessionID })
           const reply = lastReplyText(messages?.data ?? messages)
           const text = mode === "full" ? wholeReply(reply) : firstParagraph(reply)

@@ -347,7 +347,8 @@ not read yet, agent-aloud shall stop what is playing and read that question the 
 Where a secondary voice is set, agent-aloud shall read each update in the secondary voice and every
 other reading in the primary voice (READ-012), where an update is a model message whose next action is
 a tool call other than a question, or that ends a step the agent continues in a new step; where none
-is set, everything is read in the primary voice.
+is set, everything is read in the primary voice. A message whose reading begins before it is finished
+follows READ-042.
 
 | Attribute | Value |
 |---|---|
@@ -555,3 +556,30 @@ its project's folder in place of the session's title.
 | Status | Verified |
 | Source | User, 2026-12-27, T-012 |
 | Verification | Test: an untitled session's question names the folder |
+
+### READ-042 · Reading while a message is written
+
+Where the mode is `all` and streaming read is on (SET-019), when a second paragraph of a model
+message begins, agent-aloud shall start reading the message in the primary voice, and read each later paragraph
+as it is finished, as one reading: what stops, replaces or follows a reading acts on all of it.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A long reply is heard while it is written. Its kind isn't known before it ends, but length tells: of 239 messages, 98% of the updates had one paragraph and 98% of the final replies more. An update with several paragraphs is read in the primary voice |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-27, T-016 |
+| Verification | Test: start before the end, each paragraph once, stop and replacement in mid-message; demonstration: a long reply in both apps |
+
+### READ-043 · Updates that Claude Code summarizes
+
+When Claude Code shows an update of the running turn that it marks as a summary, agent-aloud shall read it as it
+reads any other message; what Claude Code doesn't show as a message, agent-aloud shall not read.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Claude Code gets some updates as thinking instead of text; 39 of 208 messages in one long session, all silent. Private thinking comes the same way |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-016 |
+| Verification | Test: a drawn summary is reported once, thinking that isn't drawn never; demonstration: such an update is heard |

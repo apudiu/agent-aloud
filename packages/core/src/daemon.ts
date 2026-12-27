@@ -91,6 +91,10 @@ function parseReading(raw: any, client: string): Reading | undefined {
     if (!text(raw[key], 10_000)) return undefined
     reading[key] = raw[key]
   }
+  if (raw.stream !== undefined) {
+    if (!text(raw.stream, 200)) return undefined
+    Object.assign(reading, { stream: raw.stream, open: raw.open === true, continues: raw.continues === true })
+  }
   return reading
 }
 
@@ -183,7 +187,8 @@ async function handle(request: Request): Promise<Response> {
   }
   switch (url.pathname) {
     case "/play": {
-      if (draining) return refuse(503)
+      // The rest of a message it is reading still belongs here (READ-042).
+      if (draining && !player.knows(body?.reading?.stream)) return refuse(503)
       if (!text(body?.client, 200)) return refuse(400)
       const reading = parseReading(body.reading, body.client)
       const how: How = body.how
@@ -200,11 +205,11 @@ async function handle(request: Request): Promise<Response> {
       const report = parseReport(body)
       if (!report) return refuse(400)
       // What stops a reading works to the end; new ones are for the next daemon.
-      if (draining && makesReading(report.event)) return refuse(503)
+      if (draining && makesReading(report.event) && !sessions.continues(report)) return refuse(503)
       await sessions.handle(report)
       exitIfDrained()
       // What the host draws by, as any event may follow a change of the settings.
-      return Response.json(speakers(report.session))
+      return Response.json({ ...speakers(report.session), begun: sessions.isStreaming(report.client) })
     }
     case "/close-question":
       if (!text(body?.id, 10_000)) return refuse(400)

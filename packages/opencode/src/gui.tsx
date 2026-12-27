@@ -50,6 +50,9 @@ export default Plugin.define({
       "settings.mode.first": "First paragraph of the final reply",
       "settings.mode.full": "Full final reply",
       "settings.mode.all": "Every message as it's written",
+      "settings.streaming": "Streaming read",
+      "settings.streaming.description":
+        "Starts speaking as soon as a message's second paragraph begins, instead of when the message is finished. Messages read this way always use the primary voice, even progress updates. Works when every message is read.",
       "settings.interrupt": "Stop reading when",
       "settings.interrupt.description": "What cuts off a reading in progress. Otherwise new messages wait their turn.",
       "settings.interrupt.both": "A new message or your prompt",
@@ -645,6 +648,21 @@ export default Plugin.define({
         setFinish(checked)
         void ctx.client.rpc(Speak).setFinishParagraph({ finishParagraph: checked }, anyLocation())
       }
+      const [streaming, setStreaming] = createSignal(true)
+      reload(() =>
+        void ctx.client
+          .rpc(Speak)
+          .streaming({}, anyLocation())
+          .then((value) => {
+            const result = value as { streaming: boolean }
+            return setStreaming(result.streaming)
+          })
+          .catch(() => {}),
+      )
+      const chooseStreaming = (checked: boolean) => {
+        setStreaming(checked)
+        void ctx.client.rpc(Speak).setStreaming({ streaming: checked }, anyLocation())
+      }
       const [mode, setMode] = createSignal<"first" | "full" | "all">()
       reload(() =>
         void ctx.client
@@ -761,6 +779,18 @@ export default Plugin.define({
                 ]}
                 value={mode()}
                 onChange={chooseMode}
+              />
+            </ctx.ui.SettingsRow>
+            <ctx.ui.SettingsRow
+              id="streaming"
+              title={ctx.t("settings.streaming")}
+              description={ctx.t("settings.streaming.description")}
+            >
+              <ctx.ui.Switch
+                label={ctx.t("settings.streaming")}
+                hideLabel
+                checked={streaming()}
+                onChange={chooseStreaming}
               />
             </ctx.ui.SettingsRow>
             <ctx.ui.SettingsRow

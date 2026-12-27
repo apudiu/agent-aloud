@@ -16,7 +16,7 @@ var speechDirFor = (uid, exists) => exists(`/run/user/${uid}`) ? `/run/user/${ui
 var socketPath = (dir) => `${dir}/speech.sock`;
 
 // ../core/src/protocol.ts
-var VERSION = 6;
+var VERSION = 7;
 var PROTOCOL = 1;
 var HEARTBEAT_MS = 20000;
 var speechDir = () => speechDirFor(process.getuid(), existsSync);
@@ -189,7 +189,7 @@ function createClient(options) {
         if (hello && hello.protocol === PROTOCOL && (hello.draining || hello.version < VERSION)) {
           if (!stream)
             await listen();
-          draining = !!stream;
+          drain();
           if (!start)
             return draining;
           if (!hello.draining)
@@ -227,6 +227,19 @@ function createClient(options) {
     connecting = running;
     return running;
   }
+  const passOn = ({ body }) => {
+    if (body.reading.continues)
+      request("/play", body).catch(() => {});
+  };
+  function drain() {
+    const known = draining;
+    draining = !!stream;
+    if (draining && !known) {
+      for (const item of queue)
+        if (item.path === "/play")
+          passOn(item);
+    }
+  }
   async function pump() {
     if (pumping)
       return;
@@ -259,7 +272,7 @@ function createClient(options) {
       if (item.path !== "/play" || status < 300)
         return;
       if (status === 503) {
-        draining = !!stream;
+        drain();
         retry(item);
       } else
         log(dir, `[client] ${item.path} refused: ${status}`);
@@ -285,7 +298,12 @@ function createClient(options) {
     queue.push(item);
     pump();
   };
-  const play = (how, reading, finish) => add({ path: "/play", tries: 0, drops, body: { client: id, how, finish, reading } });
+  const play = (how, reading, finish) => {
+    const item = { path: "/play", tries: 0, drops, body: { client: id, how, finish, reading } };
+    if (draining)
+      passOn(item);
+    add(item);
+  };
   const dropPlays = () => {
     drops++;
     queue = queue.filter((item) => item.path !== "/play");
@@ -1201,6 +1219,7 @@ function defaults() {
     finishParagraph: false,
     openOnly: true,
     announceQuestions: true,
+    streaming: true,
     projects: [],
     claudeCode: { replyButton: true, answerButton: true }
   };
@@ -1295,7 +1314,7 @@ function readConfig() {
     config.mode = base.mode;
   if (!INTERRUPTS.includes(config.interrupt))
     config.interrupt = base.interrupt;
-  for (const key of ["finishParagraph", "openOnly", "announceQuestions"])
+  for (const key of ["finishParagraph", "openOnly", "announceQuestions", "streaming"])
     if (typeof config[key] !== "boolean")
       config[key] = base[key];
   const speakers = raw.claudeCode;
@@ -1461,6 +1480,13 @@ function wholeReply(markdown) {
   return proseBlocks(markdown).map((b) => b.heading && !/[.!?:]$/.test(b.text) ? `${b.text}.` : b.text).join(`
 `);
 }
+function writtenSoFar(markdown) {
+  if (!wholeReply(markdown).includes(`
+`))
+    return "";
+  const last = [...markdown.matchAll(/\n\s*\n(?=\S)/g)].at(-1);
+  return last ? wholeReply(markdown.slice(0, last.index)) : "";
+}
 var RECOMMENDED = /\s*\(recommended\)\s*$/i;
 function questionReading(question, answers) {
   const text = wholeReply(question);
@@ -1508,6 +1534,7 @@ function effective({ project, root }) {
     finishParagraph: file.finishParagraph ?? config.finishParagraph,
     openOnly: config.openOnly,
     announceQuestions: config.announceQuestions,
+    streaming: config.streaming,
     sound: { voice, speed },
     secondary: secondary ? { voice: secondary, speed: secondarySpeed ?? speed } : undefined,
     secondarySpeed
@@ -1839,6 +1866,24 @@ var Speak = define({
         additionalProperties: false
       },
       output: empty
+    },
+    streaming: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { streaming: { type: "boolean" } },
+        required: ["streaming"],
+        additionalProperties: false
+      }
+    },
+    setStreaming: {
+      input: {
+        type: "object",
+        properties: { streaming: { type: "boolean" } },
+        required: ["streaming"],
+        additionalProperties: false
+      },
+      output: empty
     }
   },
   events: {
@@ -1855,6 +1900,8 @@ shared.closedForms ??= new Set;
 shared.openForms ??= new Map;
 shared.steps ??= new Map;
 shared.holdMs ??= HOLD_MS;
+shared.written ??= new Map;
+shared.streamed ??= new Map;
 shared.stops ??= 0;
 shared.seen ??= new Set;
 shared.senders ??= new Set;
@@ -1880,6 +1927,11 @@ function stopOldPlayer() {
   });
 }
 function speaker() {
+  if (shared.speaker && shared.speakerVersion !== VERSION) {
+    shared.speaker.close?.();
+    shared.speaker = undefined;
+  }
+  shared.speakerVersion = VERSION;
   return shared.speaker ??= createClient({
     id: `opencode-${process.pid}-${crypto.randomUUID()}`,
     onState: (state) => send("changed", state),
@@ -2016,6 +2068,29 @@ function hold(messageID, ordinal, written, reading, secondary, play) {
   };
   step.held.push(held);
   settle(messageID);
+}
+var writtenKey = (messageID, ordinal) => `${messageID}:${ordinal}`;
+function setWritten(key, written) {
+  for (const [old, { isWhole }] of shared.written) {
+    if (shared.written.size < 200)
+      break;
+    if (isWhole)
+      shared.written.delete(old);
+  }
+  shared.written.set(key, written);
+}
+function continueReading(written, text, isWhole) {
+  if (!written.reading || written.isWhole || !isWhole && text.length <= written.reading.text.length)
+    return;
+  if (text.length > written.reading.text.length)
+    written.reading.text = text;
+  written.isWhole = isWhole;
+  speaker().enqueue({ ...written.reading, open: !isWhole, continues: true });
+}
+function endWriting(match) {
+  for (const written of shared.written.values())
+    if (match(written))
+      continueReading(written, "", true);
 }
 function closeSession(sessionID) {
   for (const [id, step] of shared.steps)
@@ -2202,6 +2277,11 @@ var index_default = {
         saveConfig({ announceQuestions });
         return {};
       }),
+      streaming: async () => ({ streaming: readConfig().streaming }),
+      setStreaming: saving(async (input) => {
+        saveConfig({ streaming: input.streaming === true });
+        return {};
+      }),
       finishParagraph: async () => ({ finishParagraph: readConfig().finishParagraph }),
       setFinishParagraph: saving(async (input) => {
         saveConfig({ finishParagraph: input.finishParagraph === true });
@@ -2229,6 +2309,7 @@ var index_default = {
           "session.execution.failed",
           "session.execution.interrupted",
           "session.text.started",
+          "session.text.delta",
           "session.text.ended",
           "session.tool.input.started",
           "session.step.ended",
@@ -2239,6 +2320,7 @@ var index_default = {
         ],
         signal: controller.signal
       });
+      const drafts = new Map;
       for await (const event of events) {
         const received = Date.now();
         try {
@@ -2247,6 +2329,61 @@ var index_default = {
             continue;
           }
           const data = event.data;
+          const key = writtenKey(data.assistantMessageID, data.ordinal);
+          if (event.type === "session.text.started")
+            drafts.set(key, { sessionID: data.sessionID, text: "", paragraphs: 1 });
+          if (event.type === "session.text.delta") {
+            const draft = drafts.get(key);
+            if (!draft)
+              continue;
+            draft.text += data.delta;
+            const paragraphs = draft.text.split(/\n\s*\n/);
+            if (paragraphs.length <= draft.paragraphs || !/[a-z]/i.test(paragraphs.at(-1)))
+              continue;
+            draft.paragraphs = paragraphs.length;
+            const text = writtenSoFar(draft.text);
+            const begun = shared.written.get(key);
+            if (begun)
+              continueReading(begun, text, false);
+            if (begun || !text)
+              continue;
+            const { sessionID, assistantMessageID: messageID } = data;
+            const now = effective2();
+            if (!now.enabled || now.mode !== "all" || !now.streaming)
+              continue;
+            if (now.openOnly && !openInApp(sessionID))
+              continue;
+            if (!await ownsSession(sessionID) || shared.written.has(key))
+              continue;
+            for (const [id, step] of shared.steps)
+              if (step.sessionID === sessionID && step.held.length) {
+                for (const held of step.held)
+                  held.expired = true;
+                settle(id);
+              }
+            endWriting((written) => written.sessionID === sessionID);
+            const reading = { text, sound: now.sound, sessionID, stream: key, open: true };
+            setWritten(key, { sessionID, messageID, reading, isWhole: false });
+            if (now.byModel)
+              speaker().cutIn({ ...reading }, now.finishParagraph);
+            else
+              speaker().enqueue({ ...reading });
+            continue;
+          }
+          if (event.type === "session.text.ended") {
+            drafts.delete(key);
+            const begun = shared.written.get(key);
+            if (begun?.reading)
+              continueReading(begun, wholeReply(data.text), true);
+            else
+              setWritten(key, { sessionID: data.sessionID, messageID: data.assistantMessageID, isWhole: true });
+            if (shared.streamed.size > 500)
+              shared.streamed.clear();
+            if (wholeReply(data.text))
+              shared.streamed.set(data.sessionID, !!begun?.reading);
+            if (begun?.reading)
+              continue;
+          }
           if (event.type === "session.text.started" || event.type === "session.tool.input.started") {
             const mark = event.type === "session.text.started" ? { text: data.ordinal } : { tool: String(data.name) };
             stepOf(data.assistantMessageID, data.sessionID).marks.set(event.id, mark);
@@ -2260,10 +2397,15 @@ var index_default = {
             else if (step)
               step.closed = true;
             settle(data.assistantMessageID);
+            endWriting((written) => written.messageID === data.assistantMessageID);
             continue;
           }
           if (event.type !== "session.execution.started" && event.type.startsWith("session.execution.")) {
             closeSession(data.sessionID);
+            endWriting((written) => written.sessionID === data.sessionID);
+            for (const [key, { sessionID }] of drafts)
+              if (sessionID === data.sessionID)
+                drafts.delete(key);
             if (event.type !== "session.execution.succeeded")
               continue;
           }
@@ -2325,6 +2467,8 @@ var index_default = {
               read(reading);
             continue;
           }
+          if (shared.streamed.get(sessionID))
+            continue;
           const messages = await ctx.session.context({ sessionID });
           const reply = lastReplyText(messages?.data ?? messages);
           const text = mode === "full" ? wholeReply(reply) : firstParagraph(reply);

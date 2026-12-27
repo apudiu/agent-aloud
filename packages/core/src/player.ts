@@ -22,6 +22,13 @@ export interface Reading {
   questionID?: string
   // The host process that asked for it, so its readings go when it does (READ-035).
   client?: string
+  // Names a message read while it is written (READ-042). Readings with the same one are the same message, each
+  // with all of its text so far, and only the first begins.
+  stream?: string
+  // Its message is still being written.
+  open?: boolean
+  // Not the message's first part: ignored where that one never came, such as in a daemon started since.
+  continues?: boolean
 }
 
 export interface PlayerState {
@@ -43,6 +50,10 @@ export interface Player {
   // then SWITCH_GAP_MS of silence, then the new message. Messages arriving meanwhile wait after it.
   cutIn(reading: Reading, finish: boolean): void
   stop(): void
+  // Whether a message's reading has begun here, or waits.
+  knows(stream: string): boolean
+  // Whether that reading still goes on or waits its turn.
+  reads(stream: string): boolean
   // A question was answered or dismissed: drops its reading, waiting or playing, even one that arrives
   // later; the rest plays on.
   closeQuestion(questionID: string): void
@@ -62,10 +73,17 @@ export interface PlayerOptions {
   // A file only one pw-play at a time can hold, so a crashed or second daemon's sound can't overlap (READ-034).
   voiceLock?: string
   spawn?: typeof spawnProcess
+  waitMs?: number
 }
 
 // How long a stopped program may take to end before it is killed hard.
 const KILL_AFTER_MS = 1000
+
+// How long a reading that caught up with its message waits for more. Hosts say when a message ends, so this only
+// keeps one that didn't from holding up the queue for good.
+const WAIT_MS = 5 * 60_000
+
+const paragraphsOf = (text: string) => text.split("\n").filter((line) => line.trim())
 
 // A pw-play whose daemon died can keep the voice lock forever if it hangs. Ends the holder when it is one:
 // a pw-play whose parent is no daemon.
@@ -88,7 +106,7 @@ function freeVoice(voiceLock: string) {
 
 export function createPlayer(
   onState: (state: PlayerState) => void,
-  { voiceLock, spawn = spawnProcess }: PlayerOptions = {},
+  { voiceLock, spawn = spawnProcess, waitMs = WAIT_MS }: PlayerOptions = {},
 ): Player {
   let state: PlayerState = { speaking: false }
   let processes: ChildProcess[] | undefined
@@ -98,6 +116,12 @@ export function createPlayer(
   // The message that pause is before.
   let gapItem: Reading | undefined
   let switching = false
+  // The current reading only finishes its paragraph.
+  let isCut = false
+  // Set while the current reading has caught up with its message: nothing plays then.
+  let waiting: ReturnType<typeof setTimeout> | undefined
+  // Messages whose reading began or waits, so a part that comes after it was stopped doesn't start it again.
+  const streams = new Set<string>()
   const closedQuestions = new Set<string>()
   // Every program that hasn't ended yet, stopped ones included.
   const alive = new Set<ChildProcess>()
@@ -129,6 +153,7 @@ export function createPlayer(
     clearTimeout(gap)
     gap = gapItem = undefined
     switching = false
+    stopWaiting()
     const playing = processes
     // Cleared before killing, so a stopped paragraph never advances.
     processes = undefined
@@ -139,9 +164,10 @@ export function createPlayer(
   }
 
   function begin(reading: Reading): void {
-    const paragraphs = reading.text.split("\n").filter((line) => line.trim())
+    const paragraphs = paragraphsOf(reading.text)
     if (!paragraphs.length || (reading.questionID && closedQuestions.has(reading.questionID))) return next()
     current = { ...reading, paragraphs, index: 0 }
+    isCut = false
     const started: PlayerState = { speaking: true }
     if (reading.sessionID) started.sessionID = reading.sessionID
     if (reading.key) started.key = reading.key
@@ -166,6 +192,70 @@ export function createPlayer(
       begin(item)
     }, SWITCH_GAP_MS)
   }
+
+  function stopWaiting() {
+    clearTimeout(waiting)
+    waiting = undefined
+  }
+
+  function playOrWait(reading: Current) {
+    if (reading.index < reading.paragraphs.length) return playParagraph(reading)
+    if (!reading.open) return next()
+    waiting = setTimeout(() => {
+      waiting = undefined
+      next()
+    }, waitMs)
+  }
+
+  // Ends the current reading, after its paragraph (`finish`) or at once; whatever is still written of it is ignored.
+  function cutOff(reading: Current, finish: boolean) {
+    reading.paragraphs = reading.paragraphs.slice(0, reading.index + 1)
+    reading.open = false
+    isCut = true
+    if (waiting) {
+      stopWaiting()
+      next()
+    } else if (!finish) kill()
+  }
+
+  // The reading of a message, unless it was cut off.
+  const find = (stream: string) =>
+    [current, gapItem, ...queue].find((item) => item?.stream === stream && !(item === current && isCut))
+
+  // Whether this is a later part of a message that began before; its reading, if there still is one, takes it.
+  function join(more: Reading): boolean {
+    if (!more.stream) return false
+    const reading = find(more.stream)
+    if (!reading) {
+      if (more.continues || streams.has(more.stream)) return true
+      if (streams.size > 500) streams.clear()
+      streams.add(more.stream)
+      return false
+    }
+    // Its end is final: parts may arrive out of order.
+    if (!reading.open) return true
+    reading.open = more.open
+    if (more.text.length > reading.text.length) reading.text = more.text
+    if (more.key) reading.key = more.key
+    if (reading !== current) return true
+    current.paragraphs = paragraphsOf(reading.text)
+    if (reading.key !== state.key) setState({ ...state, key: reading.key })
+    if (waiting) {
+      stopWaiting()
+      playOrWait(current)
+    }
+    return true
+  }
+
+  // The messages `match` picks have been written, as far as anyone will say.
+  function endOpen(match: (reading: Reading) => boolean) {
+    for (const reading of [current, gapItem, ...queue])
+      if (reading?.open && match(reading)) join({ ...reading, open: false })
+  }
+
+  // An agent writes one message at a time, so a new one of its session ends the one before.
+  const endOlder = ({ stream, client, sessionID }: Reading) =>
+    endOpen((old) => !!stream && old.client === client && old.sessionID === sessionID)
 
   function playParagraph(reading: Current) {
     const before = new Set(alive)
@@ -209,8 +299,8 @@ export function createPlayer(
       if (processes !== all) return
       processes = undefined
       if (current !== reading) return
-      if (++reading.index < reading.paragraphs.length) playParagraph(reading)
-      else next()
+      reading.index++
+      playOrWait(reading)
     }
     for (const [name, child] of [["piper", piper], ["pw-play", play]] as const)
       child.on("exit", (code) => {
@@ -244,8 +334,7 @@ export function createPlayer(
       return next()
     }
     if (!current || !match(current)) return
-    current.paragraphs = current.paragraphs.slice(0, current.index + 1)
-    kill()
+    cutOff(current, false)
   }
 
   return {
@@ -260,18 +349,23 @@ export function createPlayer(
       begin(reading)
     },
     enqueue(reading) {
+      if (join(reading)) return
+      endOlder(reading)
       if (occupied()) queue.push(reading)
       else begin(reading)
     },
     cutIn(reading, finish) {
+      if (join(reading)) return
+      endOlder(reading)
       if (!occupied()) return begin(reading)
       queue.push(reading)
       if (switching || !current) return
       switching = true
-      current.paragraphs = current.paragraphs.slice(0, current.index + 1)
-      if (!finish) kill()
+      cutOff(current, finish)
     },
     stop,
+    knows: (stream) => streams.has(stream),
+    reads: (stream) => !!find(stream),
     closeQuestion(questionID) {
       if (closedQuestions.size > 200) closedQuestions.clear()
       closedQuestions.add(questionID)
@@ -281,6 +375,7 @@ export function createPlayer(
       drop((reading) => reading.client !== undefined && gone(reading.client))
     },
     shutdown() {
+      stopWaiting()
       queue = []
       clearTimeout(gap)
       processes = current = gap = gapItem = undefined

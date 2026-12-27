@@ -60,6 +60,7 @@ export function effective({ project, root }: Place) {
     finishParagraph: file.finishParagraph ?? config.finishParagraph,
     openOnly: config.openOnly,
     announceQuestions: config.announceQuestions,
+    streaming: config.streaming,
     sound: { voice, speed } as Sound,
     // Updates' voice (READ-026); undefined reads them in `sound`.
     secondary: secondary ? ({ voice: secondary, speed: secondarySpeed ?? speed } as Sound) : undefined,
@@ -92,6 +93,7 @@ export function settingsView() {
     secondarySpeed: config.secondarySpeed ?? 0,
     openOnly: config.openOnly,
     announceQuestions: config.announceQuestions,
+    streaming: config.streaming,
     ...config.claudeCode,
     voices: installedVoices(),
     speeds: [...SPEEDS.keys()],
@@ -109,7 +111,7 @@ export function changeSetting(key: string, value: unknown) {
   else if (key === "secondaryVoice" && value === "") saveConfig({ secondaryVoice: undefined })
   else if ((key === "voice" || key === "secondaryVoice") && installed(String(value))) saveConfig({ [key]: String(value) })
   else if (typeof value !== "boolean") return
-  else if (key === "finishParagraph" || key === "openOnly" || key === "announceQuestions") saveConfig({ [key]: value })
+  else if (key === "finishParagraph" || key === "openOnly" || key === "announceQuestions" || key === "streaming") saveConfig({ [key]: value })
   else if (key === "replyButton" || key === "answerButton")
     saveConfig({ claudeCode: { ...readConfig().claudeCode, [key]: value } })
 }
