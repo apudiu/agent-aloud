@@ -23,7 +23,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-010 | Claude Code port: feasibility pass and hands-on checks | in progress | @apudiu | [T-010-claude-code-port.md](./T-010-claude-code-port.md) |
 
 ## Planned (backlog, ordered)
 
