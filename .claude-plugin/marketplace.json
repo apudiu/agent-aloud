@@ -9,7 +9,7 @@
         "source": "git-subdir",
         "url": "https://github.com/apudiu/agent-aloud.git",
         "path": "packages/claude-code",
-        "ref": "dev"
+        "ref": "main"
       },
       "description": "Reads Claude Code replies and questions aloud with a local Piper voice. Needs Linux, Bun and Piper."
     }
