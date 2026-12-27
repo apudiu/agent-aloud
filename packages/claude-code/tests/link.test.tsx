@@ -209,19 +209,21 @@ test('an update that Claude Code shows as a summary is a message; other thinking
     await ui.unmount()
   }
   await step($)
-  await think('private', 'Hm.')
-  await think('shown', 'Checking the build.')
-  await draw('shown', { text: 'Checking the build.', isSummary: true })
+  // A row's own ID, and the one a long or resumed session draws it under.
+  const ids = (n: number) => [`${n}0000000-aaaa-4bbb-8ccc-dddddddddddd`, `${n}0000000-aaaa-4bbb-8ccc-000000000000`] as const
+  const [short, long, early, old] = [ids(1), ids(2), ids(3), ids(4)]
+  await think(ids(5)[0], 'Hm.')
+  await think(short[0], 'Checking the build.')
+  await draw(short[0], { text: 'Checking the build.', isSummary: true })
+  await think(long[0], 'Next, the tests.')
+  await draw(long[1], { text: 'Next, the tests.', isSummary: true })
   // Drawn again, and one from before this turn.
-  await draw('shown', { text: 'Checking the build.', isSummary: true })
-  await draw('old', { text: 'Long ago.', isSummary: true })
+  await draw(long[1], { text: 'Next, the tests.', isSummary: true })
+  await draw(old[1], { text: 'Long ago.', isSummary: true })
   // Drawn before its row is heard of.
-  await draw('early', { text: 'Early.', isSummary: true })
-  await think('early', 'Early.')
+  await draw(early[1], { text: 'Early.', isSummary: true })
+  await think(early[0], 'Early.')
   await end($, '')
   await until(() => at.types().includes('turn-end'))
-  expect(at.events.filter(({ type }) => type === 'text')).toEqual([
-    { type: 'text', id: 'shown', text: 'Checking the build.' },
-    { type: 'text', id: 'early', text: 'Early.' },
-  ])
+  expect(at.events.filter(({ type }) => type === 'text').map(({ text }) => text)).toEqual(['Checking the build.', 'Next, the tests.', 'Early.'])
 })

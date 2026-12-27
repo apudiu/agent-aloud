@@ -74,6 +74,10 @@ async function change($: EngineInterface, key: string, value: string | number | 
   if (now) await $.state.set(settings, now)
 }
 
+// Names a row by the part of its ID that is the same everywhere: in a long or resumed session Claude Code draws
+// it under an ID whose last group is the block's number, not the row's own.
+const rowOf = (uuid: string) => uuid.slice(0, 24)
+
 const textOf = (content: readonly { type: string; text?: unknown }[]) =>
   content
     .map((block) => (block.type === 'text' && typeof block.text === 'string' ? block.text : ''))
@@ -89,7 +93,7 @@ async function lastReply($: EngineInterface): Promise<string> {
 async function isUpdate($: EngineInterface, uuid: string): Promise<boolean> {
   const messages = await $.session.messages({ last: 1000 })
   if (!Array.isArray(messages)) return false
-  const at = messages.findIndex((message) => message.uuid === uuid)
+  const at = messages.findIndex((message) => rowOf(message.uuid ?? '') === rowOf(uuid))
   if (at < 0) return false
   for (const message of messages.slice(at)) {
     if (message.role !== 'assistant') return false
@@ -220,13 +224,14 @@ export const register: Register = (on) => {
     if (isOn && !e.agentId && !(e.origin.kind === 'model' && e.origin.model === '<synthetic>')) {
       const text = textOf(e.message.content)
       if (text) {
-        lastText = e.uuid
-        report($, { type: 'text', id: e.uuid, text })
+        lastText = rowOf(e.uuid)
+        report($, { type: 'text', id: lastText, text })
       } else if (e.message.content.some((block) => block.type === 'thinking' && block.thinking)) {
-        const early = drawnEarly.get(e.uuid)
-        if (early) reportSummary($, e.uuid, early, {})
-        else thoughts.set(e.uuid, {})
-        drawnEarly.delete(e.uuid)
+        const id = rowOf(e.uuid)
+        const early = drawnEarly.get(id)
+        if (early) reportSummary($, id, early, {})
+        else thoughts.set(id, {})
+        drawnEarly.delete(id)
       }
     }
     return next(e)
@@ -266,12 +271,13 @@ export const register: Register = (on) => {
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    const id = rowOf(e.requestId)
     if (isOn && e.surface === 'terminal' && e.props.isSummary) {
-      const thought = thoughts.get(e.requestId)
-      if (thought) reportSummary($, e.requestId, e.props.text, thought)
+      const thought = thoughts.get(id)
+      if (thought) reportSummary($, id, e.props.text, thought)
       else {
         if (drawnEarly.size > 500) drawnEarly.clear()
-        drawnEarly.set(e.requestId, e.props.text)
+        drawnEarly.set(id, e.props.text)
       }
     }
     const drawn = await next(e)
@@ -280,7 +286,6 @@ export const register: Register = (on) => {
     const { value: shown = BOTH } = await $.state.get(speakers)
     if (!shown.reply) return drawn
     const { Box, Button } = $.ui.resolve(e)
-    const id = e.requestId
     const { value: isPlaying = false } = await $.state.get({ ...playing, id })
     const { text } = e.props
     return (

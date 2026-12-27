@@ -232,7 +232,7 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here
 (and update its "tested with" badge at the top).
 
-Last checked 2026-12-27 (v0.5.4):
+Last checked 2026-12-27 (v0.5.5):
 
 | Component | Version |
 | --- | --- |

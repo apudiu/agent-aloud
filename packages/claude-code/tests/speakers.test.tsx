@@ -46,13 +46,13 @@ test('the speaker under an update reads it as one', async ($, on) => {
   mock.clock(on)
   const sent = engine(on, [
     { role: 'user', text: 'go', toolUses: [] },
-    { role: 'assistant', text: 'Looking.', toolUses: [], uuid: 'u1' },
+    { role: 'assistant', text: 'Looking.', toolUses: [], uuid: '10000000-aaaa-4bbb-8ccc-dddddddddddd' },
     { role: 'assistant', text: '', toolUses: [{ tool: 'Bash' }], uuid: 'u2' },
     { role: 'user', text: '', toolUses: [], uuid: 'u3' },
     { role: 'assistant', text: 'Done.', toolUses: [], uuid: 'u4' },
   ])
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
-  for (const [requestId, text] of [['u1', 'Looking.'], ['u4', 'Done.']] as const) {
+  for (const [requestId, text] of [['10000000-aaaa-4bbb-8ccc-000000000000', 'Looking.'], ['u4', 'Done.']] as const) {
     const ui = await $.ui.mount({ plugin: 'agent-aloud', component: 'AssistantMessage', requestId, surface: 'terminal', viewport: FULL, props: { text, isFirstOfReply: true } })
     expect(await ui.find({ type: 'Text', text: /engine/ })).toBeDefined()
     await ui.press({ key: 'speaker' })
@@ -60,7 +60,7 @@ test('the speaker under an update reads it as one', async ($, on) => {
   }
   await settled(() => events(sent).length === 2)
   expect(events(sent)).toEqual([
-    { type: 'read', id: 'u1', text: 'Looking.', update: true },
+    { type: 'read', id: '10000000-aaaa-4bbb-8ccc-', text: 'Looking.', update: true },
     { type: 'read', id: 'u4', text: 'Done.', update: false },
   ])
   expect(sent.find(({ path }) => path === '/session')!.body.session).toEqual({ id: 's', root: '/p', project: '/main' })
