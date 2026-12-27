@@ -392,6 +392,7 @@ describe("question playback", () => {
       interrupt: "model",
       finishParagraph: false,
       openOnly: true,
+      claudeCode: { replyButton: true, answerButton: true },
       announceQuestions: true,
       projects: [root],
     })

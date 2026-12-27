@@ -1,6 +1,6 @@
 // The speech daemon: one player for every host and session (ADR 0010). Started by client.ts as
 // `bun daemon.ts <directory>` under a lock on that directory, so it is the only one there.
-import { existsSync, rmSync } from "node:fs"
+import { existsSync, readFileSync, rmSync } from "node:fs"
 import { createPlayer, type Reading } from "./player.ts"
 import {
   ensureDir,
@@ -15,10 +15,13 @@ import {
   type Hello,
   type How,
 } from "./protocol.ts"
+import { settingsView, speakers } from "./commands.ts"
+import { createSessions, makesReading, parseReport } from "./session.ts"
 import { SPEEDS } from "./settings.ts"
 
 // A host whose stream has been gone this long is closed; a reloading one is back sooner (READ-019, READ-035).
 const CLIENT_GONE_MS = 5000
+const GONE_CHECK_MS = 50
 const IDLE_EXIT_MS = 10 * 60_000
 
 const dir = process.argv[2] ?? speechDir()
@@ -53,6 +56,18 @@ const player = createPlayer(
   { voiceLock: voiceLockPath() },
 )
 
+// `dropHeld`: the user's Stop, which also drops what hosts and sessions still hold (READ-036).
+function stop(client: string, dropHeld: boolean) {
+  player.stop()
+  if (dropHeld) {
+    sessions.dropHeld()
+    broadcast({ stopped: client })
+  }
+  exitIfDrained()
+}
+const sessions = createSessions(player, (client) => stop(client, true))
+const busy = () => player.busy || sessions.busy
+
 // The socket stays: the next daemon removes it, and by now it could be that one's already.
 function exit() {
   draining = true
@@ -61,7 +76,7 @@ function exit() {
 }
 function exitIfDrained() {
   // Later than the answer to the request that led here.
-  if (draining && !player.busy) setTimeout(() => !player.busy && exit(), 20)
+  if (draining && !busy()) setTimeout(() => !busy() && exit(), 20)
 }
 
 const text = (value: unknown, max: number): value is string => typeof value === "string" && !!value && value.length <= max
@@ -79,9 +94,34 @@ function parseReading(raw: any, client: string): Reading | undefined {
   return reading
 }
 
+// Whether a process runs; one that ended but wasn't collected by its parent doesn't.
+function running(pid: number): boolean {
+  try {
+    return !/^\d+ \(.*\) [ZX]/s.test(readFileSync(`/proc/${pid}/stat`, "utf8"))
+  } catch {
+    return false
+  }
+}
+
+// Drops a host's readings once its process has ended, or it has been away too long.
+function awaitReturn(client: string, pid?: number) {
+  const since = Date.now()
+  const check = () => {
+    if (Date.now() - since < CLIENT_GONE_MS && (!pid || running(pid)))
+      return void gone.set(client, setTimeout(check, pid ? GONE_CHECK_MS : CLIENT_GONE_MS))
+    gone.delete(client)
+    sessions.dropClient(client)
+    player.dropClient((id) => id === client)
+    exitIfDrained()
+  }
+  clearTimeout(gone.get(client))
+  check()
+}
+
+// `pid`: the host's process, so its end is noticed at once (READ-038).
 // `clients`: this is an app's presence, not a host's stream; when it goes, so do the readings of the clients
 // whose IDs start so, though the process they come from may live on.
-function events(client: string, clients?: string): Response {
+function events(client: string, clients?: string, pid?: number): Response {
   clearTimeout(gone.get(client))
   gone.delete(client)
   const encoder = new TextEncoder()
@@ -98,14 +138,7 @@ function events(client: string, clients?: string): Response {
       player.dropClient((id) => id.startsWith(clients))
       return
     }
-    clearTimeout(gone.get(client))
-    gone.set(
-      client,
-      setTimeout(() => {
-        gone.delete(client)
-        player.dropClient((id) => id === client)
-      }, CLIENT_GONE_MS),
-    )
+    awaitReturn(client, pid)
   }
   const body = new ReadableStream({
     start(controller) {
@@ -134,10 +167,12 @@ const refuse = (status: number) => new Response(null, { status })
 async function handle(request: Request): Promise<Response> {
   const url = new URL(request.url)
   if (request.method === "GET") {
+    if (url.pathname === "/settings") return Response.json(settingsView())
     if (url.pathname === "/hello") return Response.json({ protocol: PROTOCOL, version: VERSION, draining } satisfies Hello)
     const client = url.searchParams.get("client")
     const clients = url.searchParams.get("clients") ?? undefined
-    if (url.pathname === "/events" && text(client, 200)) return events(client, clients)
+    const pid = Number(url.searchParams.get("pid")) || undefined
+    if (url.pathname === "/events" && text(client, 200)) return events(client, clients, pid)
     return refuse(404)
   }
   let body: any
@@ -159,10 +194,18 @@ async function handle(request: Request): Promise<Response> {
     }
     case "/stop":
       if (!text(body?.client, 200)) return refuse(400)
-      player.stop()
-      if (body.dropHeld === true) broadcast({ stopped: body.client })
-      exitIfDrained()
+      stop(body.client, body.dropHeld === true)
       return refuse(204)
+    case "/session": {
+      const report = parseReport(body)
+      if (!report) return refuse(400)
+      // What stops a reading works to the end; new ones are for the next daemon.
+      if (draining && makesReading(report.event)) return refuse(503)
+      await sessions.handle(report)
+      exitIfDrained()
+      // What the host draws by, as any event may follow a change of the settings.
+      return Response.json(speakers(report.session))
+    }
     case "/close-question":
       if (!text(body?.id, 10_000)) return refuse(400)
       player.closeQuestion(body.id)
@@ -184,6 +227,6 @@ Bun.serve({ unix: socketPath(dir), idleTimeout: 0, fetch: handle } as Parameters
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, exit)
 setInterval(() => {
-  if (player.busy || streams.size) idleSince = Date.now()
+  if (busy() || streams.size) idleSince = Date.now()
   else if (Date.now() - idleSince > IDLE_EXIT_MS) exit()
 }, 30_000)

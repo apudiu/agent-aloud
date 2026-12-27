@@ -1,0 +1,7 @@
+{
+  "name": "agent-aloud",
+  "version": "0.5.0",
+  "description": "Reads Claude Code replies aloud with a local Piper voice",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

@@ -6,41 +6,26 @@
 // desktop app's Settings.
 // The desktop part (src/gui.tsx) adds a session header button that runs `/speak again`, and stops
 // playback through the Speak RPC (rpc.ts) while that session's reply is being read.
-import { existsSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { join } from "node:path"
 import { createClient, type Speaker } from "agent-aloud-core/client"
+import { effective as effectiveIn, runCommand, UNREADABLE } from "agent-aloud-core/commands"
 import type { PlayerState, Reading, Sound } from "agent-aloud-core/player"
 import {
   appVoice,
   installed,
   installedVoices,
-  PROJECT_FILE,
-  projectTemplate,
   readConfig,
   readProject,
-  resetConfig,
   saveConfig,
   secondaryOf,
   setInterrupt,
   setMode,
-  setProject,
   setSpeed,
   SPEEDS,
   UnreadableSettings,
-  type Mode,
 } from "agent-aloud-core/settings"
 import { announcement, firstParagraph, questionReading, wholeReply, type Answer } from "agent-aloud-core/text"
 import { Speak } from "./rpc.ts"
-
-// Said when a setting can't be saved (SET-017).
-const UNREADABLE = "The settings file can't be read, so nothing was saved."
-
-const MODE_NAMES: Record<Mode, string> = {
-  first: "Reading the first paragraph of the final reply.",
-  full: "Reading the full final reply.",
-  all: "Reading every message as it is written.",
-}
 
 // How long a message may wait for its kind before it reads in the primary voice (READ-030).
 const HOLD_MS = 3000
@@ -351,32 +336,7 @@ export default {
     // A worktree has its own checkout of .speak.jsonc, so read it from this checkout, not the canonical one.
     const root: string = ctx.location.project?.directory ?? ctx.location.directory
 
-    // App settings with this project's .speak.jsonc on top.
-    const effective = () => {
-      const config = readConfig()
-      const file = readProject(root)
-      const speed = file.speed ?? config.speed
-      const secondarySpeed = file.secondarySpeed ?? config.secondarySpeed
-      const voice = file.voice ?? appVoice(config)
-      const secondary = secondaryOf(voice, file.secondaryVoice, config.secondaryVoice, config.voicesDir)
-      return {
-        file,
-        enabled: file.enabled ?? config.projects.includes(project),
-        mode: file.mode ?? config.mode,
-        interrupt: file.interrupt ?? config.interrupt,
-        finishParagraph: file.finishParagraph ?? config.finishParagraph,
-        openOnly: config.openOnly,
-        announceQuestions: config.announceQuestions,
-        sound: { voice, speed } as Sound,
-        // Updates' voice (READ-026); undefined reads them in `sound`.
-        secondary: secondary ? ({ voice: secondary, speed: secondarySpeed ?? speed } as Sound) : undefined,
-        // Picked for updates (READ-031); undefined follows the primary speed.
-        secondarySpeed,
-      }
-    }
-    const optedIn = () => effective().enabled
-    // Spoken after `/speak` saves an app setting that the project file still overrides.
-    const overridden = (what: string) => `Saved, but this project's speak file keeps ${what}.`
+    const effective = () => effectiveIn({ project, root })
 
     // Every instance sees every session's events, and events carry no location: only the
     // instance for the session's own project handles it, and only for top-level sessions.
@@ -398,85 +358,22 @@ export default {
       return session && !session.parentID ? session : undefined
     }
 
-    const run = async (sessionID: string, prompt: any) => {
-    const arg = String(prompt?.text ?? "").trim().toLowerCase()
-    const now = effective()
-    const speak = (text: string) => say({ text, sound: effective().sound })
-    if (arg === "init") {
-      const path = join(root, PROJECT_FILE)
-      if (existsSync(path)) {
-        speak("This project already has a speak file.")
-        return
-      }
-      const { enabled, mode, interrupt, finishParagraph, sound, secondary, secondarySpeed } = now
-      writeFileSync(
-        path,
-        projectTemplate({
-          enabled,
-          mode,
-          interrupt,
-          finishParagraph,
-          speed: sound.speed,
-          voice: sound.voice,
-          secondaryVoice: secondary?.voice,
-          secondarySpeed,
-        }),
-      )
-      speak("Created the speak file for this project.")
-    } else if (arg === "mode") {
-      speak(MODE_NAMES[now.mode])
-    } else if (arg.startsWith("mode ")) {
-      const mode = arg.slice(5).trim()
-      if (!setMode(mode)) speak("Choose a mode of first, full or all.")
-      else if (now.file.mode && now.file.mode !== mode) speak(overridden(`the mode ${now.file.mode}`))
-      else speak(MODE_NAMES[mode as Mode])
-    } else if (arg === "speed") {
-      speak(`Speed is ${now.sound.speed} times.`)
-    } else if (arg.startsWith("speed ")) {
-      const speed = Number(arg.slice(6).trim().replace(/x$/, ""))
-      if (!setSpeed(speed)) speak(`Choose a speed of ${[...SPEEDS.keys()].join(", ")} times.`)
-      else if (now.file.speed && now.file.speed !== speed) speak(overridden(`${now.file.speed} times`))
-      else speak(`Speed set to ${speed} times.`)
-    } else if (arg === "again") {
-      // On request, so it works in projects that are not opted in.
-      const messages = await ctx.session.context({ sessionID })
-      const text = wholeReply(lastReplyText(messages?.data ?? messages))
-      say({ text: text || "There is no reply to read yet.", sound: now.sound, sessionID })
-    } else if (arg === "on" || arg === "off") {
-      const on = arg === "on"
-      setProject(project, on)
-      if (now.file.enabled !== undefined && now.file.enabled !== on)
-        speak(overridden(`speech ${now.file.enabled ? "on" : "off"}`))
-      else speak(`Speech is ${arg} for this project.`)
-    } else if (arg === "stop") {
-      stop(true)
-    } else if (arg === "reset") {
-      resetConfig()
-      // The speaker switches live in the desktop app's stores; it resets them on this event.
-      send("reset", {})
-      // `enabled` isn't a setting reset touches, so it doesn't count as overriding one.
-      speak(
-        Object.keys(now.file).some((key) => key !== "enabled")
-          ? "Settings are back to their defaults. This project's speak file still overrides some of them."
-          : "Settings are back to their defaults.",
-      )
-    } else {
-      speak(optedIn() ? "Speech is on for this project." : "Speech is off for this project.")
-    }
-    }
-
     await ctx.command.transform((editor: any) => {
       editor.add({
         name: "speak",
         description:
           "Read replies aloud in this project: on, off, again, stop, status, speed <1-4>, mode first|full|all, init, reset",
         execute: async ({ sessionID, prompt }: any) => {
-          try {
-            await run(sessionID, prompt)
-          } catch (err) {
-            if (!(err instanceof UnreadableSettings)) throw err
-            say({ text: UNREADABLE, sound: effective().sound })
-          }
+          await runCommand(String(prompt?.text ?? ""), { project, root }, {
+            say: (text, sound, reply) => say({ text, sound, ...(reply ? { sessionID } : {}) }),
+            stop: () => stop(true),
+            lastReply: async () => {
+              const messages = await ctx.session.context({ sessionID })
+              return lastReplyText(messages?.data ?? messages)
+            },
+            // The speaker switches live in the desktop app's stores; it resets them on this event.
+            onReset: () => send("reset", {}),
+          })
         },
       })
     })
@@ -660,9 +557,7 @@ export default {
             closeSession(data.sessionID)
             if (event.type !== "session.execution.succeeded") continue
           }
-          const { enabled, mode, interrupt, finishParagraph, openOnly, announceQuestions, sound, secondary } = effective()
-          const byModel = interrupt === "both" || interrupt === "model"
-          const byUser = interrupt === "both" || interrupt === "user"
+          const { enabled, mode, byModel, byUser, finishParagraph, openOnly, announceQuestions, sound, secondary } = effective()
           if (!enabled) continue
           const read = (reading: Reading) => (byModel ? speaker().cutIn(reading, finishParagraph) : speaker().enqueue(reading))
           if (event.type === "form.created") {

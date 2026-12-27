@@ -210,12 +210,12 @@ the chat, agent-aloud shall add no output of its own.
 ### CTL-016 · Speaker under replies in Claude Code
 
 Where the speaker under replies is on, agent-aloud shall show a speaker under each reply block in
-Claude Code (in the desktop app only while the pointer is over the reply) that reads that block,
-shows while it is reading, and stops on a second click.
+Claude Code (in the desktop app only while the pointer is over the reply; in the terminal only in
+fullscreen mode) that reads that block, shows while it is reading, and stops on a second click.
 
 | Attribute | Value |
 |---|---|
-| Rationale | The user keeps it next to the app's own "Read aloud": local voice, and updates in the secondary voice; hover keeps the reply clean |
+| Rationale | The user keeps it next to the app's own "Read aloud": local voice, and updates in the secondary voice; hover keeps the reply clean; outside fullscreen the terminal reports no clicks, so a speaker there would do nothing (User, 2026-12-27, T-012) |
 | Priority | Must |
 | Status | Approved |
 | Source | User, 2026-12-15, T-010 |
@@ -237,7 +237,8 @@ reading that reply, and on selected text, reading the selection.
 ### CTL-018 · Question speaker in Claude Code
 
 Where the speaker on question answers is on, agent-aloud shall show a speaker above Claude Code's
-question dialog that reads the question as in READ-025 and stops on a second click.
+question dialog (in the terminal only in fullscreen mode) that reads the question as in READ-025 and stops
+on a second click.
 
 | Attribute | Value |
 |---|---|
@@ -256,7 +257,7 @@ settings of SET-001 (without the header speaker), SET-008, SET-009, SET-010, SET
 |---|---|
 | Rationale | Claude Code has no settings page for plugins; a pane is the place a plugin can show controls |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Demonstration: each setting changed in the pane applies to the next reading |
 

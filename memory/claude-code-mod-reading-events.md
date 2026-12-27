@@ -15,11 +15,16 @@ Checked in T-010 with a throwaway mod. See [[claude-code-desktop-session-model]]
   back as a new main turn.
 - `tool.call` on `AskUserQuestion`: input has every question, header, options (label with
   "(Recommended)", description), `multiSelect`. Answering settles `await next(e)` with `answers`;
-  dismissing never settles it (look for the `tool-result` row and `session.state` leaving
-  `waiting`). No event or re-render when the user switches question tabs. A general-purpose
+  dismissing never settled it on 2.1.347, and does on 2.1.358. No event or re-render when the user switches question tabs. A general-purpose
   subagent has no AskUserQuestion tool.
 - `command.run` answering `{}`: nothing in the terminal transcript; on desktop the typed `/cmd`
   line still shows and is stored as a local command. `prompt.submit` doesn't fire for a registered
   command. A text answer is stored as a `local_command` row.
-- `AssistantMessage` render `requestId` is `<message id>-t<n>`; `onScreen` absent on desktop and
+- The `tool_use` row and `tool.call` wait for the tool's whole input, seconds for a long file; the
+  `turn.step` stream's `tool` chunk comes 1 ms after the text (2.1.358).
+- `/clear` and `/resume` change the session ID in one process with no `session.start`; `session.end` says
+  `other` for a closed terminal and for `/tui` alike.
+- A press on a drawn `Button` needs the fullscreen screen mode; the default one reports no mouse. Check
+  `e.viewport.isFullscreen`.
+- `AssistantMessage` render `requestId` is the row's `uuid` on 2.1.358 (`<message id>-t<n>` before); `onScreen` absent on desktop and
   the terminal main screen.

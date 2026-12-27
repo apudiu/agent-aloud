@@ -1,0 +1,3 @@
+[test]
+# These run in Claude Code: `claude plugin test packages/claude-code`.
+pathIgnorePatterns = ["packages/claude-code/**"]

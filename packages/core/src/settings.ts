@@ -40,6 +40,8 @@ export interface Config {
   // Say "<session> has a question." for questions in sessions that aren't read automatically (READ-017).
   announceQuestions: boolean
   projects: string[]
+  // Its speakers; OpenCode keeps its own in the desktop app (SET-018).
+  claudeCode: { replyButton: boolean; answerButton: boolean }
 }
 
 // What is read automatically in opted-in projects: the final reply's first paragraph, the whole final
@@ -65,6 +67,7 @@ export function defaults(): Config {
     openOnly: true,
     announceQuestions: true,
     projects: [],
+    claudeCode: { replyButton: true, answerButton: true },
   }
 }
 
@@ -161,6 +164,11 @@ export function readConfig(): Config {
   if (!INTERRUPTS.includes(config.interrupt)) config.interrupt = base.interrupt
   for (const key of ["finishParagraph", "openOnly", "announceQuestions"] as const)
     if (typeof config[key] !== "boolean") config[key] = base[key]
+  const speakers = raw.claudeCode as Partial<Config["claudeCode"]> | undefined
+  config.claudeCode = {
+    replyButton: speakers?.replyButton !== false,
+    answerButton: speakers?.answerButton !== false,
+  }
   if (!Array.isArray(config.projects)) config.projects = base.projects
   if (typeof config.secondaryVoice !== "string" || !config.secondaryVoice) delete config.secondaryVoice
   if (!SPEEDS.has(config.secondarySpeed as number)) delete config.secondarySpeed

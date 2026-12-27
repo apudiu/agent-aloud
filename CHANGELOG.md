@@ -27,6 +27,9 @@ All notable changes to agent-aloud. The format follows
 - An optional secondary voice reads the agent's progress updates, so they sound different from the
   final reply, at its own speed if you like. Both voices can be picked on Settings > Speech, which also
   shows where to get more voices.
+- Claude Code in the terminal (`packages/claude-code`): reads replies and questions as in OpenCode, with
+  `/speak`, a settings pane (`/speak settings`) and, in fullscreen mode, a speaker under each reply and above
+  questions. With several tabs open, only the one you used last is read; closing a tab stops its reading.
 - One voice at a time across every agent tool, session and project: a small background program plays all
   readings, starts by itself and leaves after 10 idle minutes.
 

@@ -1,0 +1,128 @@
+import { expect, test } from 'claude-code/testing'
+
+// The test environment has it; its types don't.
+declare const setTimeout: (run: (value?: unknown) => void, ms: number) => unknown
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// A daemon whose answers a test changes as it goes; waits pass quickly.
+function daemon(on: any) {
+  const events: any[] = []
+  const control = {
+    events,
+    types: () => events.map(({ type }) => type),
+    // What `/hello` says, or undefined for nobody there.
+    hello: { protocol: 1, version: 99, draining: false } as object | undefined,
+    // The status for `/session`, or the error it breaks with.
+    answer: 200 as number | string,
+    hasBun: true,
+    toasts: [] as string[],
+    streams: 0,
+    // A line for the event stream, which ends after it; undefined ends it empty.
+    line: undefined as string | undefined,
+    // Keeps streams open until there is a line.
+    holds: false,
+  }
+  const value = (value: unknown) => () => ({ value })
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('command.register', value({ command: 'speak' }))
+  on('process.hookEnv', value({ CLAUDE_PID: '1', CLAUDE_PLUGIN_ROOT: '/mod' }))
+  on('process.run', (_: any, e: any) => ({
+    value: {
+      exitCode: e.argv.length > 3 && !control.hasBun ? 3 : 0,
+      stdout: '/tmp/speech', stderr: '', isStdoutTruncated: false, isStderrTruncated: false,
+    },
+  }))
+  on('session.id', value('s'))
+  on('session.root', value('/p'))
+  on('vcs.detect', () => null)
+  on('ui.log', value(undefined))
+  on('ui.toast', (_: any, e: any) => (control.toasts.push(e.text), { value: undefined }))
+  on('clock.sleep', async (_: any, e: any) => (await wait(Math.min(e.ms, 40)), { value: undefined }))
+  on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  on('command.run', () => ({}))
+  on('http.fetch', async (_: any, e: any) => {
+    const path = new URL(e.url).pathname
+    const reply = (status: number, text = '') => ({ value: { status, ok: status < 300, headers: {}, text } })
+    if (!control.hello) return { deny: 'ECONNREFUSED' }
+    if (path === '/hello') return reply(200, JSON.stringify(control.hello))
+    if (path === '/events') {
+      control.streams++
+      do await wait(30)
+      while (control.holds && !control.line)
+      const { line } = control
+      control.line = undefined
+      return reply(200, line ? `${line}\n` : '')
+    }
+    if (path !== '/session') return reply(204)
+    if (typeof control.answer === 'string') {
+      events.push(JSON.parse(e.init.body).event)
+      return { deny: control.answer }
+    }
+    if (control.answer === 200) events.push(JSON.parse(e.init.body).event)
+    return reply(control.answer, control.answer === 200 ? '{"reply":true,"answer":true}' : '')
+  })
+  return control
+}
+const until = async (check: () => boolean) => {
+  for (let i = 0; i < 300 && !check(); i++) await wait(5)
+  expect(check()).toBe(true)
+}
+const begin = ($: any) => $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+const type = ($: any) => $.prompt.submit({ text: 'hi', wait: false, origin: { kind: 'composer' } })
+const end = ($: any, answer: string) => $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' })
+
+test('a new daemon hears which tab is used before what waited for it', async ($, on) => {
+  const at = daemon(on)
+  await begin($)
+  await type($)
+  await until(() => at.types().includes('prompt'))
+  at.answer = 503
+  at.hello = { protocol: 1, version: 99, draining: true }
+  await end($, 'Done.')
+  await wait(100)
+  at.events.length = 0
+  at.answer = 200
+  at.hello = { protocol: 1, version: 99, draining: false }
+  await until(() => at.types().includes('turn-end'))
+  expect(at.types()[0]).toBe('active')
+})
+
+test('a message sent over a connection that broke is not sent again', async ($, on) => {
+  const at = daemon(on)
+  await begin($)
+  at.answer = 'ECONNRESET: The socket connection was closed unexpectedly.'
+  await end($, 'Done.')
+  await wait(300)
+  expect(at.types().filter((type) => type === 'turn-end').length).toBe(1)
+})
+
+test("Stop elsewhere takes back readings that wait here, not what the user set (READ-036)", async ($, on) => {
+  const at = daemon(on)
+  at.holds = true
+  await begin($)
+  await until(() => at.streams > 0)
+  at.answer = 503
+  at.hello = { protocol: 1, version: 99, draining: true }
+  await end($, 'Done.')
+  await $.command.run({ command: 'speak', args: 'speed 2' } as any)
+  at.line = '{"stopped":"other"}'
+  await until(() => at.line === undefined)
+  await wait(60)
+  at.answer = 200
+  at.hello = { protocol: 1, version: 99, draining: false }
+  await until(() => at.types().includes('speak'))
+  expect(at.types()).not.toContain('turn-end')
+})
+
+test('without Bun it says so once, and connects when a daemon turns up (HOST-008)', async ($, on) => {
+  const at = daemon(on)
+  at.hello = undefined
+  at.hasBun = false
+  await begin($)
+  await until(() => at.toasts.length > 0)
+  await wait(150)
+  expect(at.toasts.length).toBe(1)
+  at.hello = { protocol: 1, version: 99, draining: false }
+  await until(() => at.streams > 0)
+})

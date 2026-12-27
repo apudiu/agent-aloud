@@ -10,8 +10,9 @@
 Hear your coding agent's replies read aloud, with a local voice
 ([Piper](https://github.com/OHF-Voice/piper1-gpl)). Nothing leaves your machine.
 
-Supported today: [OpenCode](https://opencode.ai) V2 (desktop app and terminal UI). Claude Code and Codex
-are planned.
+Supported today: [OpenCode](https://opencode.ai) V2 (desktop app and terminal UI) and
+[Claude Code](https://code.claude.com) in the terminal. Claude Code in the Claude desktop app and Codex are
+planned.
 
 ## Contents
 
@@ -57,7 +58,8 @@ leave your machine.
 - Linux with PipeWire (`pw-play`) and util-linux (`flock`, `setsid`; every distribution has it)
 - Python 3 with `venv`, for Piper
 - `ffmpeg`, only for speeds above 2x
-- OpenCode 2.5.1 or later, and [Bun](https://bun.sh) to build the plugin
+- OpenCode 2.5.1 or later, or Claude Code 2.1.345 or later
+- [Bun](https://bun.sh), to build the plugins and, for Claude Code, to play the voice
 
 ## Install
 
@@ -69,7 +71,7 @@ leave your machine.
    ~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-amy-medium
    ```
 
-2. Build the plugin:
+2. Build the plugins:
 
    ```sh
    git clone https://github.com/apudiu/agent-aloud.git
@@ -78,7 +80,8 @@ leave your machine.
    bun run build
    ```
 
-3. Add it to `~/.config/opencode/opencode.jsonc`, using the absolute path:
+3. For Claude Code, see [Claude Code](#claude-code). For OpenCode, add it to
+   `~/.config/opencode/opencode.jsonc`, using the absolute path:
 
    ```jsonc
    {
@@ -95,6 +98,25 @@ leave your machine.
 
 4. In a session, run `/speak on` to turn reading on for that project.
 
+### Claude Code
+
+Try it in one session:
+
+```sh
+claude --plugin-dir /path/to/agent-aloud/packages/claude-code
+```
+
+To load it in every session, name the folder in `~/.claude/settings.json`:
+
+```json
+{
+  "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/agent-aloud/packages/claude-code" }
+}
+```
+
+Then run `/speak on` in the project. After updating agent-aloud, run `bun install` and `bun run build` again and
+start new sessions.
+
 ## Usage
 
 ### Commands
@@ -108,6 +130,7 @@ leave your machine.
 | `/speak mode first\|full\|all` | Choose what is read automatically |
 | `/speak init` | Create a commented `.speak.jsonc` for this project |
 | `/speak reset` | Put the settings back to their defaults; projects reading is on for stay on |
+| `/speak settings` | Claude Code only: open the settings |
 | `/speak` | Say whether reading is on here |
 
 `/speak` confirms by voice and adds nothing to the chat.
@@ -124,9 +147,20 @@ In the desktop app:
 - **Command palette**: "Read last reply aloud" and "Read selection aloud". No default shortcut; set one
   under Settings > Shortcuts.
 
+In Claude Code, a 🔊 under each reply and above a question reads it; it shows ⏹ while reading, and a click
+stops it. They need Claude Code's fullscreen mode (`/tui fullscreen`), as the terminal reports no clicks
+otherwise.
+
+### Several Claude Code tabs
+
+Only the tab you used last is read, also while you work in another program; two tabs in one project count as
+two sessions. A question in another tab is announced. Closing a tab stops its reading. To hear every tab,
+turn off "Only the session you're viewing".
+
 ### Settings page
 
-**Settings > Speech** in the desktop app:
+**Settings > Speech** in the OpenCode desktop app, or `/speak settings` in Claude Code, which has all but the
+speaker on text selection:
 
 | Setting | Choices | Default |
 | --- | --- | --- |
@@ -145,8 +179,8 @@ In the desktop app:
 ### App settings
 
 The Settings page and `/speak` save to `~/.config/agent-aloud/settings.json`, one file for every
-agent tool, filled once from `~/.config/opencode/speak.json` if you had that. The three speaker-button
-switches are kept by the desktop app itself.
+agent tool, filled once from `~/.config/opencode/speak.json` if you had that. OpenCode's three speaker-button
+switches are kept by its desktop app; Claude Code has its own two in the file.
 
 ### Project settings
 
@@ -180,6 +214,7 @@ Last checked 2026-12-14 (v0.5.0):
 | OS | Ubuntu 26.04.1 LTS, kernel 7.0.0-48-generic, GNOME on Wayland |
 | Audio | PipeWire 1.6.2 (`pw-play`) |
 | OpenCode | Desktop app and CLI 2.5.1 (Electron 44.9.1) |
+| Claude Code | 2.1.358, in the terminal |
 | Python | 3.14.4 |
 | Piper | `piper-tts` 1.9.1, `onnxruntime` 1.32.0 |
 | Voice | `en_US-amy-medium` |
@@ -197,6 +232,7 @@ Last checked 2026-12-14 (v0.5.0):
   because OpenCode has no plugin hook there. An app update may move them. The Quote one looks for the
   English label.
 - Speed presets were timed for the Amy voice; other voices may run slightly faster or slower.
+- In Claude Code, only the first question of a set is read; it doesn't say when you move to the next.
 - Linux only for now (`pw-play`).
 
 ## Contributing

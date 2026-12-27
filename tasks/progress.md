@@ -5,7 +5,7 @@ Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next 
 
 _Last updated: 2026-12-27_
 
-Highest task ID: T-011 (bump it when you take an ID; the lint reads it)
+Highest task ID: T-012 (bump it when you take an ID; the lint reads it)
 
 ## Now
 
@@ -17,19 +17,19 @@ Replace-only snapshot, at most 8 bullets.
 - Work on `dev`; `main` is the default branch (contributors' pull requests) and gets `dev` at releases.
   CI (`check`) + a review are required on `main` (maintainer bypass); `dev` blocks force push and delete.
 - No release yet; the first will be v0.5.0.
-- One speech daemon (`packages/core`, ADR 0010) plays for all hosts, one voice at a time; OpenCode uses it.
-- Next: the Claude Code mod (terminal first), then Codex.
+- One speech daemon (`packages/core`, ADR 0010) plays for all hosts, one voice at a time.
+- Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
+  fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
+- Next: the Claude Code desktop extras; Codex later.
 
 ## Active tasks
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
+| T-012 | Claude Code mod, terminal first | in progress | @apudiu | [T-012-claude-code-mod.md](./T-012-claude-code-mod.md) |
 
 ## Planned (backlog, ordered)
 
-- [ ] Claude Code support (`packages/claude-code`): a mod (ADR 0009), terminal first. Before building
-  READ-032, check whether opening a session in the agent view raises `session.attach` and whether
-  terminal focus is reported.
 - [ ] Claude Code desktop extras: right-click "Read aloud" (CTL-017), hover-only speaker (CTL-016).
 - [ ] Codex support (`packages/codex`).
 

@@ -434,7 +434,7 @@ while it has focus.
 |---|---|
 | Rationale | A terminal has no tabs to report like the desktop app; the user wants the open session, and focus where it can be known |
 | Priority | Must |
-| Status | Approved |
+| Status | Retired: several terminal tabs, and work in other windows (T-012); replaced by READ-037 |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Demonstration: a session opened in the agent view and one left in the background; focus checked where reported |
 
@@ -447,7 +447,7 @@ agent-aloud shall read the first question as in READ-025 and not the later ones.
 |---|---|
 | Rationale | Claude Code tells a plugin nothing when the user moves to another question of the dialog (T-010), so READ-025's later questions can't follow the user |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Demonstration: a two-question dialog; only the first is read |
 
@@ -489,3 +489,69 @@ everything waiting to be read, whichever agent tools they come from.
 | Status | Implemented |
 | Source | User, 2026-12-27, T-011 |
 | Verification | Test: a stop from one client reaches messages another holds |
+
+### READ-037 · The last used Claude Code tab
+
+While "only the session you're viewing" is on, agent-aloud shall read automatically, of all Claude Code
+terminal sessions, only the one whose terminal tab last had focus, or last got a prompt where the
+terminal reports no focus, also while the user is in another program.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The user runs Claude Code in several terminal tabs, in different projects and in the same one, and listens while working elsewhere; sessions are told apart by session, not by project |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Test: two sessions in one project and one in another, with focus moving between them and away; demonstration in the user's terminal |
+
+### READ-038 · A Claude Code session closes
+
+When a Claude Code session ends, agent-aloud shall stop its reading and drop those waiting from it, within
+1 second.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Same as OpenCode (READ-035) |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Test: a session that ends, one that is killed, and one whose mod only reloads, which keeps its reading (READ-019) |
+
+### READ-039 · Leaving a conversation in Claude Code
+
+When the user clears the conversation or resumes another one in a Claude Code session, agent-aloud shall
+stop reading that session's messages and drop those waiting from it.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The conversation being read is no longer on screen |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Test: a session that leaves its conversation goes silent; another session's reading plays on |
+
+### READ-040 · Prompts from Remote Control
+
+agent-aloud shall treat a prompt the user sends to a Claude Code session through Remote Control as one
+typed in its terminal, for READ-021 and READ-037.
+
+| Attribute | Value |
+|---|---|
+| Rationale | It is the user's own prompt, from their phone or browser |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Test: a prompt of that origin is reported as the user's |
+
+### READ-041 · Untitled Claude Code sessions
+
+When agent-aloud announces a question of an untitled Claude Code session (READ-017), agent-aloud shall name
+its project's folder in place of the session's title.
+
+| Attribute | Value |
+|---|---|
+| Rationale | With several tabs open, "A session has a question." doesn't say which |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Test: an untitled session's question names the folder |

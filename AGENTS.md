@@ -1,11 +1,13 @@
 # agent-aloud
 
-Reads coding agents' replies aloud with a local Piper voice. OpenCode today; Claude Code and Codex
-planned (`prd/hosts.md`). Ships as versioned releases.
+Reads coding agents' replies aloud with a local Piper voice. OpenCode and Claude Code
+(terminal) today; Codex planned (`prd/hosts.md`). Ships as versioned releases.
 
 ## Repository shape
 
 - `packages/opencode/`: OpenCode plugin: server `index.ts`, desktop `src/gui.tsx`, RPC `rpc.ts`.
+- `packages/claude-code/`: Claude Code mod; only reports what happens, the daemon decides
+  (`packages/core/src/session.ts`).
 - `packages/core/`: shared by all hosts: settings, text clean-up, and the speech daemon that plays every
   reading (ADR 0010).
 - `packages/<host>/`: one package per host.
@@ -26,11 +28,13 @@ planned (`prd/hosts.md`). Ships as versioned releases.
 | All CI checks | `bun run check` (`docs/ci.md`) |
 | One test file | `bun test path/to/file.test.ts` |
 | Build the desktop part | `bun --filter agent-aloud-opencode build` |
+| Claude Code mod checks (need `claude`, not in CI) | `claude plugin validate packages/claude-code`, `claude plugin test packages/claude-code` |
 | Task + PRD lint, next free task ID | `bun tools/agent-hooks/taskcheck.ts` |
 | Scan staged changes for leaks | `bun tools/agent-hooks/stagedcheck.ts` |
 
 - OpenCode reloads the server part when `index.ts` changes; rebuild after editing `src/gui.tsx`.
-- After a change in `packages/core`: raise `VERSION` in `src/protocol.ts`, then quit
+- After a change in `packages/core`: raise `VERSION` in `src/protocol.ts` and in
+  `packages/claude-code/hooks/link.ts`, run `bun run build`, then quit
   OpenCode, run `opencode-cli service stop` and open it again.
 - Test without sound: point `piper` in `~/.config/agent-aloud/settings.json` at a stand-in; tell the user
   before playing any test audio. Tests swap the home directory before core settings load: reading them can

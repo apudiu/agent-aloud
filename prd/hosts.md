@@ -92,3 +92,15 @@ Code tab and in the terminal.
 | Status | Approved |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Demonstration: claude-desktop 19.9903.1 with Claude Code 2.1.345, and the terminal on 2.1.347 |
+
+### HOST-008 · Bun missing in Claude Code
+
+If Bun isn't installed, then agent-aloud shall say so in a short message on screen in Claude Code.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Bun runs the speech daemon, and without it nothing is read |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Demonstration: a session started without Bun shows the message |

@@ -233,3 +233,17 @@ settings file can't be read, so nothing was saved."
 | Status | Verified |
 | Source | User, 2026-12-27, T-011 |
 | Verification | Test: each saving action with a broken file leaves it unchanged and says so |
+
+### SET-018 · Claude Code speaker switches
+
+agent-aloud shall keep the switches for the speaker under replies (CTL-016) and the question speaker
+(CTL-018) in Claude Code apart from OpenCode's, on by default, overridden by the project file keys
+`replyButton` and `answerButton`.
+
+| Attribute | Value |
+|---|---|
+| Rationale | OpenCode keeps its switches inside its desktop app |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Test: each switch and its project key take effect; `/speak reset` turns both on |

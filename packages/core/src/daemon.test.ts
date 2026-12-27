@@ -137,9 +137,10 @@ test.concurrent("many quick replacements never overlap", async () => {
     ;(i % 2 ? a : b).say(reading(`R${i} ~2`))
     await Bun.sleep(i % 3 ? 5 : 90)
   }
-  a.say(reading("Last ~0.2"))
+  // From the host that sent the one before: only one host's readings keep their order.
+  b.say(reading("Last ~0.2"))
   await until(() => heard().at(-1) === "Last ~0.2")
-  await until(() => !a.state.speaking)
+  await until(() => !b.state.speaking)
   heard()
 })
 
@@ -324,6 +325,82 @@ test.concurrent("stop during a takeover is at once and reaches the host that wai
   await Bun.sleep(1500)
   expect(heard()).toEqual(["Old ~20"])
 }, 20_000)
+
+// READ-038
+test.concurrent("a session whose process ends goes silent at once; one that only reloads keeps its reading", async () => {
+  const { dir, client, heard } = setup()
+  const other = client("other")
+  other.speaker.start()
+  await until(() => existsSync(join(dir, "speech.sock")))
+  const unix = join(dir, "speech.sock")
+  // Stands for the agent tool's own process.
+  const tool = Bun.spawn(["sleep", "60"])
+  cleanups.push(() => tool.kill())
+  const connect = () => {
+    const controller = new AbortController()
+    void fetch(`http://d/events?client=mod&pid=${tool.pid}`, { unix, signal: controller.signal } as RequestInit)
+      .then((response) => response.text())
+      .catch(() => {})
+    return controller
+  }
+  const first = connect()
+  const session = { id: "s", project: dir, root: dir }
+  const event = { type: "read", id: "x", text: "Going ~30", update: false }
+  const sent = await fetch("http://d/session", { unix, method: "POST", body: JSON.stringify({ client: "mod", session, event }) } as RequestInit)
+  expect(await sent.json()).toEqual({ reply: true, answer: true })
+  await until(() => heard().length === 1)
+  other.speaker.enqueue(reading("Next ~0.2"))
+  first.abort()
+  await Bun.sleep(1000)
+  const second = connect()
+  await Bun.sleep(4800)
+  expect(heard()).toEqual(["Going ~30"])
+  tool.kill()
+  second.abort()
+  await until(() => heard().length === 2, 1000)
+  expect(heard()[1]).toBe("Next ~0.2")
+}, 15_000)
+
+// A daemon told to make way, spoken to as the Claude Code mod does.
+async function makingWay() {
+  const { dir, client, heard, env } = setup()
+  writeFileSync(join(env.HOME, ".config/agent-aloud/settings.json"), JSON.stringify({ piper: join(bin, "piper"), interrupt: "both", projects: ["/p"], openOnly: false, voicesDir: join(bin, "voices"), secondaryVoice: "two" }))
+  mkdirSync(join(bin, "voices"), { recursive: true })
+  for (const end of ["", ".json"]) writeFileSync(join(bin, `voices/two.onnx${end}`), "{}")
+  const other = client("other")
+  other.speaker.start()
+  const unix = join(dir, "speech.sock")
+  await until(() => existsSync(unix))
+  const controller = new AbortController()
+  void fetch("http://d/events?client=mod&pid=999999999", { unix, signal: controller.signal } as RequestInit).then((r) => r.text()).catch(() => {})
+  const post = async (path: string, body: object) =>
+    (await fetch(`http://d${path}`, { unix, method: "POST", body: JSON.stringify(body) } as RequestInit)).status
+  const send = (event: object) => post("/session", { client: "mod", session: { id: "s", project: "/p", root: dir }, event })
+  return { dir, heard, controller, post, send }
+}
+
+test.concurrent("a daemon making way ends though the message it waited for was dropped", async () => {
+  const { dir, controller, post, send } = await makingWay()
+  const [old] = daemons(dir)
+  await send({ type: "text", id: "x", text: "Held ~0.1" })
+  await post("/quit", { version: VERSION + 1 })
+  await Bun.sleep(50)
+  controller.abort()
+  // The other host has a stream open all along, so only the drop can end it.
+  await until(() => !daemons(dir).includes(old!), 2000)
+})
+
+test.concurrent("a daemon making way still obeys what stops a reading, and takes no new one", async () => {
+  const { dir, heard, post, send } = await makingWay()
+  const [old] = daemons(dir)
+  await send({ type: "read", id: "x", text: "Going ~20", update: false })
+  await until(() => heard().length === 1)
+  await post("/quit", { version: VERSION + 1 })
+  expect(await send({ type: "text", id: "y", text: "New ~0.1" })).toBe(503)
+  expect(await send({ type: "prompt" })).toBe(200)
+  // Nothing left to read, so it ends long before the 20 seconds are over.
+  await until(() => !daemons(dir).includes(old!), 2000)
+})
 
 test.concurrent("a directory others can enter gets no text and no log", async () => {
   const { client, dir } = setup()

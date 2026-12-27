@@ -9,3 +9,7 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Written by Claude Code when it loads the mod
+packages/claude-code/.claude-plugin/types/
+packages/claude-code/tsconfig.json
