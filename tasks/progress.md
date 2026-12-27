@@ -16,12 +16,12 @@ Replace-only snapshot, at most 8 bullets.
   question readouts and announcements, `/speak reset`, a secondary voice and speed for updates.
 - Work on `dev`; `main` is the default branch (contributors' pull requests) and gets `dev` at releases.
   CI (`check`) + a review are required on `main` (maintainer bypass); `dev` blocks force push and delete.
-- No release yet; the first will be v0.5.1.
+- No release yet; the first will be v0.5.2.
 - One speech daemon (`packages/core`, ADR 0010) plays for all hosts, one voice at a time.
 - Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
   fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
 - Both plugins install from GitHub with one line, running committed builds.
-- Release v0.5.1 is on hold until the user says so. Next: the Claude Code
+- Release v0.5.2 is on hold until the user says so. Next: the Claude Code
   desktop extras; Codex later.
 
 ## Active tasks

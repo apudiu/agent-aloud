@@ -1,6 +1,6 @@
 {
   "name": "agent-aloud-core",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Speech, settings and text clean-up shared by agent-aloud's hosts",
   "private": true,
   "license": "MIT",

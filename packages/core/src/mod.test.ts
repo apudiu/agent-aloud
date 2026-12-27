@@ -49,7 +49,11 @@ test("the plugin has the repo's version, and the marketplace lists it", () => {
   const json = (path: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../..", path), "utf8"))
   const plugin = json("packages/claude-code/.claude-plugin/plugin.json")
   expect(plugin.version).toBe(json("package.json").version)
-  expect(json(".claude-plugin/marketplace.json").plugins).toMatchObject([
-    { name: plugin.name, source: "./packages/claude-code" },
-  ])
+  // Not a folder path, which Claude Code calls a local plugin and won't mark for update. So it names the branch
+  // it is on: `main` for what is merged there, `dev` otherwise (docs/releasing.md).
+  const [{ name, source }] = json(".claude-plugin/marketplace.json").plugins
+  expect(name).toBe(plugin.name)
+  expect(source).toMatchObject({ source: "git-subdir", path: "packages/claude-code" })
+  const { GITHUB_BASE_REF, GITHUB_REF_NAME } = process.env
+  expect((GITHUB_BASE_REF || GITHUB_REF_NAME) === "main" ? ["main"] : ["dev", "main"]).toContain(source.ref)
 })

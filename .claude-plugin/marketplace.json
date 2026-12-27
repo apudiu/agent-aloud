@@ -5,7 +5,12 @@
   "plugins": [
     {
       "name": "agent-aloud",
-      "source": "./packages/claude-code",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/apudiu/agent-aloud.git",
+        "path": "packages/claude-code",
+        "ref": "dev"
+      },
       "description": "Reads Claude Code replies and questions aloud with a local Piper voice. Needs Linux, Bun and Piper."
     }
   ]

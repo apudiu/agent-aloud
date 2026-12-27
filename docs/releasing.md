@@ -28,13 +28,15 @@ The maintainer works on `dev`; a release moves `dev` to `main` and tags it there
    `.../releases/tag/vX.Y.Z`).
 3. Set `"version": "X.Y.Z"` in the root `package.json` and in every `packages/*/package.json` and in
    `packages/claude-code/.claude-plugin/plugin.json`: Claude Code updates installed copies only when it changes.
-4. Commit on `dev`: `chore(release): vX.Y.Z`, and push `dev`.
+4. In `.claude-plugin/marketplace.json`, set `"ref"` to `"main"`: installs from `main` take the plugin from the branch
+   it names (a test checks this in the release pull request). Commit on `dev`: `chore(release): vX.Y.Z`, and push `dev`.
 5. Open a pull request `dev` → `main` titled `Release vX.Y.Z`; merge it once `check` passes (the
    maintainer bypasses the approval).
 6. Tag the merge on `main`: `git fetch origin && git tag -a vX.Y.Z -m "vX.Y.Z" origin/main`, then
    `git push origin vX.Y.Z`.
 7. Create the GitHub Release from the tag, with that version's CHANGELOG section as the notes:
    `gh release create vX.Y.Z --title vX.Y.Z --notes-file <section>`.
-8. Check that the README's install lines for Claude Code and OpenCode install the new version from `main`.
+8. On `dev`, set `"ref"` back to `"dev"`, commit and push, so `#dev` installs follow `dev` again.
+9. Check that the README's install lines for Claude Code and OpenCode install the new version from `main`.
 
-Each step that writes to git or GitHub (4–7) needs the user's go in that message.
+Each step that writes to git or GitHub (4–8) needs the user's go in that message.

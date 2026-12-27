@@ -1,6 +1,6 @@
 {
   "name": "agent-aloud-claude-code",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Reads Claude Code replies aloud with Piper",
   "private": true,
   "license": "MIT",

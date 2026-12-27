@@ -86,8 +86,8 @@ python3 -m venv ~/.local/share/piper/venv
 3. Run `/speak on` to turn reading on for that project.
 
 For automatic updates, run `/plugin`, open the **Marketplaces** tab, select `agent-aloud` and turn on auto-update;
-Claude Code leaves it off for most marketplaces. To update now, choose **Update marketplace** there; "Mark for
-update" on the **Installed** tab doesn't work for this plugin. Or update or remove it in a shell:
+Claude Code leaves it off for most marketplaces. To update now, choose **Update marketplace** there.
+Or update or remove it in a shell:
 
 ```sh
 claude plugin marketplace update agent-aloud && claude plugin update agent-aloud@agent-aloud
@@ -231,7 +231,7 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here
 (and update its "tested with" badge at the top).
 
-Last checked 2026-12-27 (v0.5.1):
+Last checked 2026-12-27 (v0.5.2):
 
 | Component | Version |
 | --- | --- |
