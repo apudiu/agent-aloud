@@ -25,12 +25,11 @@ beside a selection in the terminal, but `$.ui.selection()` answers the last one 
 - [x] CI failed on a race in the daemon tests, not in the daemon; that one and two more fixed
 - [x] The user checked the settings pane on screen
 - [x] The marketplace lists the plugin by a git source, not a folder path, so Claude Code no longer calls it local
-- [ ] The user checks `/speak selection`, "Mark for update" and auto-update
+- [x] The user checked `/speak selection`, "Mark for update" and auto-update
 
 ## Current state
 
-Works in real sessions with a silent stand-in voice, in both screen modes. On `dev` as 0.5.1.
-Next: the user updates and tries it.
+Done: on `dev` as 0.5.2, checked by the user in the terminal.
 
 ## Decisions (task-local)
 

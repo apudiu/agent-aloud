@@ -285,6 +285,6 @@ where Claude Code sees no selection, it shall show a short message instead.
 |---|---|
 | Rationale | The terminal has no place for a speaker next to a selection, so there is no switch for one either |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-27, T-015 |
 | Verification | Test: selection, update and nothing selected; demonstration: a selection read in the terminal |
