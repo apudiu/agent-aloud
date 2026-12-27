@@ -21,8 +21,8 @@ Replace-only snapshot, at most 8 bullets.
 - Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
   fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
 - Both plugins install from GitHub with one line, running committed builds.
-- Release v0.5.5 is on hold until the user says so. Next: the Claude Code
-  desktop extras; Codex later.
+- Release v0.5.5 is on hold until the user says so. Before it: OpenCode in the terminal reads nothing
+  by default (backlog). After it: the Claude Code desktop extras, then Codex.
 
 ## Active tasks
 
@@ -32,6 +32,10 @@ Replace-only snapshot, at most 8 bullets.
 
 ## Planned (backlog, ordered)
 
+- [ ] OpenCode in the terminal, before the release: with no desktop app open, read the session that got the last
+  prompt (user, 2026-12-27). Today only the desktop app reports the session on screen (READ-005), so with "Only
+  the session you're viewing" on, the terminal should stay silent by the code; confirm first. Then update the
+  README's "By design, not a bug".
 - [ ] Claude Code desktop extras: right-click "Read aloud" (CTL-017), hover-only speaker (CTL-016).
 - [ ] Codex support (`packages/codex`).
 

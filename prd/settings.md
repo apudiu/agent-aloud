@@ -261,6 +261,6 @@ has one line for it: "Starts mid-message, in the primary voice."
 |---|---|
 | Rationale | Some prefer a message without pauses, or every update in the secondary voice |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-27, T-016 |
 | Verification | Test: off waits for the end; default by unit test; demonstration: the switch in both apps |

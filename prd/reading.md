@@ -568,7 +568,7 @@ turns out to be an update (READ-026), agent-aloud shall read its next paragraphs
 |---|---|
 | Rationale | A long reply is heard while it is written. Its kind isn't known before it ends, but length tells: of 239 messages, 98% of the updates had one paragraph and 98% of the final replies more. An update with several paragraphs therefore starts in the primary voice; the user wants only final messages and questions in it (2026-12-27) |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-27, T-016 |
 | Verification | Test: start before the end, each paragraph once, stop and replacement in mid-message; demonstration: a long reply in both apps |
 
@@ -581,6 +581,6 @@ reads any other message; what Claude Code doesn't show as a message, agent-aloud
 |---|---|
 | Rationale | Claude Code gets some updates as thinking instead of text; 39 of 208 messages in one long session, all silent. Private thinking comes the same way |
 | Priority | Must |
-| Status | Implemented |
+| Status | Verified |
 | Source | User, 2026-12-27, T-016 |
 | Verification | Test: a drawn summary is reported once, thinking that isn't drawn never; demonstration: such an update is heard |

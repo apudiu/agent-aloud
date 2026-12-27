@@ -23,6 +23,7 @@ planned.
 - [Install](#install)
 - [Usage](#usage): [commands](#commands), [buttons](#buttons), [settings page](#settings-page)
 - [Configuration](#configuration): [app settings](#app-settings), [project settings](#project-settings)
+- [By design, not a bug](#by-design-not-a-bug)
 - [Tested with](#tested-with)
 - [Limits](#limits)
 - [Contributing](#contributing)
@@ -226,6 +227,26 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
   // "answerButton": true,
 }
 ```
+
+## By design, not a bug
+
+- **OpenCode's speaker pulses while Claude Code is being read.** All apps share one voice, so the speaker in
+  OpenCode's session header shows any reading, wherever it comes from. Click it to stop.
+- **Stopping in one app silences the others too.** Stop ends the current reading and drops everything waiting,
+  from every app.
+- **A message is cut off when the next one arrives**, also by one from the other app. To hear more of it, turn on
+  "Finish the paragraph first" or change "Stop reading when".
+- **The voice goes on after you send a prompt.** By default only a new message stops it; change "Stop reading when".
+- **A session is silent though reading is on.** Only the OpenCode session on screen in the desktop app and the
+  Claude Code tab you used last are read. OpenCode in the terminal can't tell which session is on screen, so it
+  stays silent. Turn off "Only the session you're viewing" to hear them all.
+- **You hear "<session> has a question." but not the question.** It was asked in a session you aren't viewing, or
+  by a subagent.
+- **Parts of a reply are skipped.** Code and tables aren't read, and a web address is read as "a link".
+- **The voice changes in the middle of a message.** With a secondary voice set, a long progress update starts in
+  the primary voice, until it's known to be an update. Turn off "Streaming read" to avoid it.
+- **The voice pauses in the middle of a message.** It has caught up with the agent, which is still writing. Turn
+  off "Streaming read" to avoid it.
 
 ## Tested with
 

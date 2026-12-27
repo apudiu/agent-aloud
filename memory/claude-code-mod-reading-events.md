@@ -26,5 +26,12 @@ Checked in T-010 with a throwaway mod. See [[claude-code-desktop-session-model]]
   `other` for a closed terminal and for `/tui` alike.
 - A press on a drawn `Button` needs the fullscreen screen mode; the default one reports no mouse. Check
   `e.viewport.isFullscreen`.
+- In a long or resumed session the render `requestId` has the row's first four groups and the block's number as
+  the last (`…-000000000000`): compare the first 24 characters. Short sessions have equal IDs, so test with a
+  resumed long one (2.1.358).
+- Some updates arrive as a `thinking` block with text and are drawn as an `AssistantMessage` with `isSummary`;
+  other thinking isn't drawn, so only the drawing tells them apart. It comes a few ms after the row (2.1.358).
+- A broken response is repeated inside one `turn.step`; `engine` chunks come between the attempts, none inside a
+  block (2.1.358).
 - `AssistantMessage` render `requestId` is the row's `uuid` on 2.1.358 (`<message id>-t<n>` before); `onScreen` absent on desktop and
   the terminal main screen.
