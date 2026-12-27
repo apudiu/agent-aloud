@@ -28,7 +28,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-016 | Read a message while it is written | in progress | @apudiu | [T-016-read-while-written.md](./T-016-read-while-written.md) |
 
 ## Planned (backlog, ordered)
 
