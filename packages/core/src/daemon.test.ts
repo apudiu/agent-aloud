@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test"
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test"
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createClient } from "./client.ts"
@@ -9,6 +9,8 @@ import { VERSION } from "./protocol.ts"
 // Real daemons over real sockets, with silent stand-ins for Piper and pw-play. The stand-in pw-play "sounds"
 // for the seconds its text ends in ("Hello ~0.5"), writing its process ID and text every 10 ms, so the
 // log shows whether two ever sounded together.
+// They all run at once, which a small CI machine takes longer over.
+setDefaultTimeout(20_000)
 const root = mkdtempSync("/tmp/aa-")
 const bin = join(root, "bin")
 mkdirSync(bin)
@@ -45,6 +47,13 @@ afterAll(() => {
   for (const cleanup of cleanups) cleanup()
   rmSync(root, { recursive: true, force: true })
 })
+
+// A socket's file is there a moment before its daemon answers.
+async function answering(unix: string) {
+  for (const end = Date.now() + 6000; Date.now() < end; await Bun.sleep(15))
+    if (await fetch("http://d/hello", { unix } as RequestInit).then((r) => r.ok, () => false)) return
+  throw new Error(`nothing answers on ${unix}`)
+}
 
 let count = 0
 // A home directory with settings, and a place for the daemon's socket.
@@ -145,10 +154,10 @@ test.concurrent("many quick replacements never overlap", async () => {
     ;(i % 2 ? a : b).say(reading(`R${i} ~2`))
     await Bun.sleep(i % 3 ? 5 : 90)
   }
-  // From the host that sent the one before: only one host's readings keep their order.
-  b.say(reading("Last ~0.2"))
-  await until(() => heard().at(-1) === "Last ~0.2")
-  await until(() => !b.state.speaking)
+  // Only one host's readings keep their order, so both send a last one, and either may sound last.
+  a.say(reading("Last a ~0.2"))
+  b.say(reading("Last b ~0.2"))
+  await until(() => heard().at(-1)?.startsWith("Last") === true && !a.state.speaking && !b.state.speaking)
   heard()
 })
 
@@ -289,7 +298,7 @@ test.concurrent("an older daemon finishes its reading, then the newer one takes 
   const unix = join(dir, "speech.sock")
   const post = (path: string, body: object) =>
     fetch(`http://d${path}`, { unix, method: "POST", body: JSON.stringify(body) } as RequestInit)
-  await until(() => existsSync(unix))
+  await answering(unix)
   await post("/play", { client: "old", how: "say", reading: reading("Old ~1") })
   await until(() => heard().length === 1)
   client("a").speaker.enqueue(reading("New ~0.2"))
@@ -378,7 +387,7 @@ async function makingWay() {
   const other = client("other")
   other.speaker.start()
   const unix = join(dir, "speech.sock")
-  await until(() => existsSync(unix))
+  await answering(unix)
   const controller = new AbortController()
   void fetch("http://d/events?client=mod&pid=999999999", { unix, signal: controller.signal } as RequestInit).then((r) => r.text()).catch(() => {})
   const post = async (path: string, body: object) =>
@@ -447,6 +456,8 @@ test.concurrent("a frozen player whose daemon died doesn't silence the next daem
   const { speaker } = client("a")
   speaker.say(reading("Frozen ~30"))
   await until(() => heard().length === 1)
+  // The sound can start before its state arrives here.
+  await until(() => speaker.state.speaking)
   process.kill(Number(lines()[0]!.split(" ")[0]), "SIGSTOP")
   process.kill(daemons(dir)[0]!, "SIGKILL")
   await until(() => !speaker.state.speaking)
@@ -481,7 +492,7 @@ test.concurrent("what isn't a reading is refused", async () => {
   const { speaker } = client("a")
   speaker.start()
   const unix = join(dir, "speech.sock")
-  await until(() => existsSync(unix))
+  await answering(unix)
   const play = (body: unknown) =>
     fetch("http://d/play", { unix, method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) } as RequestInit)
   const good = { client: "a", how: "say", reading: reading("Fine ~0.1") }

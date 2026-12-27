@@ -22,12 +22,13 @@ beside a selection in the terminal, but `$.ui.selection()` answers the last one 
 - [x] README, CHANGELOG
 - [x] Silent run in a real session: pane at 24 and 45 rows, a selection made with the mouse
 - [x] `bun run check`
+- [x] CI failed on a race in the daemon tests, not in the daemon; that one and two more fixed
 - [ ] The user checks on screen
 
 ## Current state
 
-Works in real sessions with a silent stand-in voice, in both screen modes. Next: the user tries it, then commit when
-asked.
+Works in real sessions with a silent stand-in voice, in both screen modes. On `dev` as 0.5.1.
+Next: the user updates and tries it.
 
 ## Decisions (task-local)
 
