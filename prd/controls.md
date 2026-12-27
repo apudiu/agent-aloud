@@ -251,7 +251,8 @@ on a second click.
 ### CTL-019 · Speech settings in Claude Code
 
 When the user runs `/speak settings` in Claude Code, agent-aloud shall open a Speech pane with the
-settings of SET-001 (without the header speaker), SET-008, SET-009, SET-010, SET-011 and SET-013.
+settings of SET-001 (without the header speaker and the speaker on text selection), SET-008, SET-009, SET-010,
+SET-011 and SET-013, each with one line saying what it does.
 
 | Attribute | Value |
 |---|---|
@@ -273,3 +274,17 @@ stop that reading when it is clicked.
 | Status | Implemented |
 | Source | User, 2026-12-27, T-011 |
 | Verification | Demonstration: a reading from another client pulses the speaker; a click stops it |
+
+### CTL-021 · Read the selection in Claude Code
+
+When the user runs `/speak selection` in the terminal, agent-aloud shall read the text they last selected with
+the mouse, in the secondary voice if it lies in an update; with nothing selected, or outside fullscreen mode,
+where Claude Code sees no selection, it shall show a short message instead.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The terminal has no place for a speaker next to a selection, so there is no switch for one either |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-27, T-015 |
+| Verification | Test: selection, update and nothing selected; demonstration: a selection read in the terminal |

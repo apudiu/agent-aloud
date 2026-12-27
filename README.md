@@ -84,7 +84,8 @@ python3 -m venv ~/.local/share/piper/venv
 
 3. Run `/speak on` to turn reading on for that project.
 
-To update or remove it, in a shell:
+For automatic updates, run `/plugin`, open the **Marketplaces** tab, select `agent-aloud` and turn on auto-update;
+Claude Code leaves it off for marketplaces other than its own. To update or remove it by hand, in a shell:
 
 ```sh
 claude plugin marketplace update agent-aloud && claude plugin update agent-aloud@agent-aloud
@@ -115,7 +116,8 @@ then do step 2 again.
 
 New work lands on the `dev` branch first and may be unfinished. To install from it:
 
-- Claude Code: `/plugin install agent-aloud --marketplace apudiu/agent-aloud#dev`
+- Claude Code: `/plugin install agent-aloud --marketplace apudiu/agent-aloud#dev`. It updates like the
+  released version.
 - OpenCode: use `#dev` in place of `#main` in step 1.
 
 ### From a clone
@@ -141,6 +143,7 @@ bun run build
 | --- | --- |
 | `/speak on`, `/speak off` | Turn automatic reading on or off for this project |
 | `/speak again` | Read the last reply in full |
+| `/speak selection` | Claude Code only, in fullscreen mode: read the text you selected with the mouse |
 | `/speak stop` | Stop reading |
 | `/speak speed 1.4` | Set the speed: 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2, 2.5, 3 or 4 |
 | `/speak mode first\|full\|all` | Choose what is read automatically |
@@ -226,7 +229,7 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here
 (and update the "tested with" badge at the top).
 
-Last checked 2026-12-27 (v0.5.0):
+Last checked 2026-12-27 (v0.5.1):
 
 | Component | Version |
 | --- | --- |

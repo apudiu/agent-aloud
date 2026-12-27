@@ -9,6 +9,12 @@ One semver version for the whole repo; tags `vX.Y.Z`. Release only when the user
 - Major (`1.0.0`): a breaking change to settings files, commands or install steps. While on `0.x`, a
   breaking change bumps the minor version.
 
+## Between releases
+
+Claude Code updates an installed copy only when the version changes. So a push to `dev` that changes what
+the Claude Code plugin runs raises the patch version first, in the files of step 3. A release takes the version
+`dev` has by then, or a higher one by the rules above, so released numbers can skip some.
+
 ## Steps
 
 The maintainer works on `dev`; a release moves `dev` to `main` and tags it there.

@@ -52,7 +52,7 @@ async function openSettings($: EngineInterface) {
   const now = await readSettings($)
   if (!now) return $.ui.toast("The speech settings can't be reached right now.")
   await $.state.set(settings, now)
-  await $.ui.open({ id: PANE, title: 'Speech', focus: true, closeOnEscape: true, rows: 20 })
+  await $.ui.open({ id: PANE, title: 'Speech', focus: true, closeOnEscape: true, rows: 26 })
 }
 
 async function change($: EngineInterface, key: string, value: string | number | boolean) {
@@ -86,6 +86,14 @@ async function isUpdate($: EngineInterface, uuid: string): Promise<boolean> {
   return false
 }
 
+// Reads what the user last selected with the mouse, which Claude Code only sees in fullscreen (CTL-021).
+async function readSelection($: EngineInterface) {
+  const selected = await $.ui.selection()
+  if (!selected?.text.trim()) return $.ui.toast('Select some text to read aloud first. It needs fullscreen mode: /tui fullscreen')
+  const { text, requestId } = selected
+  report($, { type: 'read', id: 'selection', text, update: !!requestId && (await isUpdate($, requestId)) })
+}
+
 // The first question of the dialog, the one it opens with (READ-033).
 function firstQuestion(questions: unknown): { question: string; answers: Answer[] } | undefined {
   const first = (Array.isArray(questions) ? questions[0] : undefined) as
@@ -117,7 +125,7 @@ export const register: Register = (on) => {
     await $.command.register({
       name: COMMAND,
       description: 'Read replies aloud in this project',
-      argumentHint: 'on|off|again|stop|speed <1-4>|mode first|full|all|init|reset|settings',
+      argumentHint: 'on|off|again|selection|stop|speed <1-4>|mode first|full|all|init|reset|settings',
       immediate: true,
     })
     if ((await $.state.get(focus)).value === 'focused') await used($)
@@ -215,6 +223,7 @@ export const register: Register = (on) => {
     const args = e.args.trim().toLowerCase()
     if (args === 'stop') stop($)
     else if (args === 'settings') await openSettings($)
+    else if (args === 'selection') await readSelection($)
     else report($, { type: 'speak', args, lastReply: args === 'again' ? await lastReply($) : '' })
     // Answered by voice, so nothing is printed.
     return {}
@@ -281,8 +290,13 @@ export const register: Register = (on) => {
     if (!now) return <Text> </Text>
     return (
       <Box flexDirection="column">
-        {rows(now as Settings).map(({ key, label, value, options, parse }) => (
-          <Select key={key} label={label} value={value} options={options} onSelect={(picked) => change($, key, parse(picked))} />
+        {rows(now as Settings).map(({ key, label, about, value, options, parse }) => (
+          <Box key={`${key}-row`} flexDirection="column">
+            <Select key={key} label={label} value={value} options={options} onSelect={(picked) => change($, key, parse(picked))} />
+            <Box marginLeft={2}>
+              <Text dimColor>{about}</Text>
+            </Box>
+          </Box>
         ))}
         <Text dimColor>
           More voices: listen at https://rhasspy.github.io/piper-samples/ and put a voice's .onnx and .onnx.json files into{' '}

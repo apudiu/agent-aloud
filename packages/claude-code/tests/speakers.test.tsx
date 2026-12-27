@@ -1,5 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { rows } from '../hooks/settings'
+
 // The test environment has it; its types don't.
 declare const setTimeout: (run: (value?: unknown) => void, ms: number) => unknown
 
@@ -120,6 +122,9 @@ test('`/speak settings` opens a pane whose picks are saved', async ($, on) => {
     plugin: 'agent-aloud', component: 'Pane', requestId: 'speech', surface: 'terminal',
     props: { title: 'Speech', isFocused: true, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
   })
+  expect(await ui.find({ type: 'Text', text: /What is read where/ })).toBeDefined()
+  // One line each in the narrow pane beside a fullscreen conversation.
+  for (const { about } of rows(view)) expect(about.length > 0 && about.length <= 45).toBe(true)
   await ui.select({ key: 'speed', value: '2' })
   await ui.select({ key: 'secondaryVoice', value: 'two' })
   await ui.select({ key: 'secondaryVoice', value: 'same' })
@@ -144,4 +149,26 @@ test("a prompt from the phone is the user's; a notification isn't (READ-040)", a
   await settled(() => events(sent).some(({ type }) => type === 'prompt'))
   // `active` comes again with each connection.
   expect(events(sent).map(({ type }) => type).filter((type) => type !== 'active')).toEqual(['prompt'])
+})
+
+test('`/speak selection` reads what is selected, or says how to select (CTL-021)', async ($, on) => {
+  mock.clock(on)
+  const sent = engine(on, [
+    { role: 'assistant', text: 'Looking.', toolUses: [], uuid: 'u1' },
+    { role: 'assistant', text: '', toolUses: [{ tool: 'Bash' }], uuid: 'u2' },
+  ])
+  let selected: object | undefined
+  const toasts: string[] = []
+  on('ui.selection', () => ({ value: selected as any }))
+  on('ui.toast', (_: any, e: any) => (toasts.push(e.text), { value: undefined }))
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  const run = () => $.command.run({ command: 'speak', args: 'selection' } as any)
+  await run()
+  expect(toasts.length).toBe(1)
+  for (selected of [{ text: 'Look', requestId: 'u1' }, { text: 'across rows' }]) await run()
+  await settled(() => events(sent).length === 2)
+  expect(events(sent)).toEqual([
+    { type: 'read', id: 'selection', text: 'Look', update: true },
+    { type: 'read', id: 'selection', text: 'across rows', update: false },
+  ])
 })
