@@ -35,7 +35,7 @@ planned.
 - Reads replies automatically in the projects you turn it on for: every message as it's written, the
   whole final reply, or its first paragraph.
 - Reads the agent's questions with the answers it recommends, each question as you reach it; questions
-  in other sessions are announced as "<session> has a question."
+  in other sessions are announced as "\<session> has a question."
 - Speaker buttons in the session header, next to Copy under each reply, next to Quote when you select
   text, and on a question and each of its answers. Click again to stop.
 - Speeds from 1x to 4x, timed so each preset plays at that speed.
@@ -196,7 +196,7 @@ speaker on text selection:
 | Secondary voice speed | Same as primary, or 1x to 4x presets | Same as primary |
 | Speaker on text selection | Show the speaker next to Quote | On |
 | Only the session you're viewing | On: other tabs and background sessions stay silent | On |
-| Announce questions in other sessions | Say "<session> has a question." for sessions that aren't read, and subagents | On |
+| Announce questions in other sessions | Say "\<session> has a question." for sessions that aren't read, and subagents | On |
 | Speaker under replies | Show the speaker next to Copy | On |
 | Speaker on question answers | Show speakers next to a question and on each of its answers | On |
 
@@ -240,7 +240,7 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 - **A session is silent though reading is on.** Only one session per app is read: in OpenCode the one on screen in
   the desktop app or, with that app closed, the one you prompted last; in Claude Code the tab you used last. Turn
   off "Only the session you're viewing" to hear them all.
-- **You hear "<session> has a question." but not the question.** It was asked in a session you aren't viewing, or
+- **You hear "\<session> has a question." but not the question.** It was asked in a session you aren't viewing, or
   by a subagent.
 - **Parts of a reply are skipped.** Code and tables aren't read, and a web address is read as "a link".
 - **The voice changes in the middle of a message.** With a secondary voice set, a long progress update starts in
