@@ -20,7 +20,8 @@ Replace-only snapshot, at most 8 bullets.
 - One speech daemon (`packages/core`, ADR 0010) plays for all hosts, one voice at a time.
 - Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
   fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
-- Next: OpenCode one-line install, then the Claude Code desktop extras; Codex later.
+- Both plugins install from GitHub with one line, running committed builds.
+- Next: release v0.5.0, then the Claude Code desktop extras; Codex later.
 
 ## Active tasks
 

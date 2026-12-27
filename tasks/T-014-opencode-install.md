@@ -22,13 +22,11 @@ HOST-009: commit the build, with a test that compares it with the source.
 - [x] README, AGENTS, CHANGELOG
 - [x] Code review skipped: packaging only, no change to what the plugin does
 - [x] `bun run check`
-- [ ] The user installs it from GitHub (`#dev`) in the desktop app: reading, buttons, Settings > Speech
+- [x] The user installed it from GitHub (`#dev`) in the desktop app: reading, buttons, Settings > Speech
 
 ## Current state
 
-Works from a git copy in a sealed sandbox: 0.3 s, 188 KB, and an OpenCode server read a reply with a stand-in
-voice. Not tested: the desktop part from an installed copy. Next: commit and push when the user asks, then the user
-installs it.
+Done: the user installed it from `dev` on GitHub; reading, speaker buttons and Settings > Speech work.
 
 ## Decisions (task-local)
 

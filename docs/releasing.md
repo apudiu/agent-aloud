@@ -29,6 +29,6 @@ The maintainer works on `dev`; a release moves `dev` to `main` and tags it there
    `git push origin vX.Y.Z`.
 7. Create the GitHub Release from the tag, with that version's CHANGELOG section as the notes:
    `gh release create vX.Y.Z --title vX.Y.Z --notes-file <section>`.
-8. Check that the README's `/plugin install` line for Claude Code installs the new version from `main`.
+8. Check that the README's install lines for Claude Code and OpenCode install the new version from `main`.
 
 Each step that writes to git or GitHub (4–7) needs the user's go in that message.

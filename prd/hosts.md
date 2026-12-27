@@ -127,6 +127,6 @@ with no clone, build or settings to edit.
 |---|---|
 | Rationale | People should be able to install it without a development setup |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-27, T-014 |
 | Verification | Test: the committed build matches the source; demonstration: an install from the repository reads a reply |
