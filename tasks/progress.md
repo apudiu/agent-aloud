@@ -27,7 +27,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-014 | OpenCode one-line install | in progress | @apudiu | [T-014-opencode-install.md](./T-014-opencode-install.md) |
 
 ## Planned (backlog, ordered)
 
