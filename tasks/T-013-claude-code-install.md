@@ -22,13 +22,12 @@ alone, with no build step, so the built daemon must be in git.
 - [x] Installed copy reads a reply in a real isolated session
 - [x] `bun run check`
 - [x] Daemon tests that failed now and then: three races in the tests themselves, none in the daemon
-- [ ] The user installs it from GitHub, not from the local folder
-- [ ] After the release reaches `main`: the GitHub line works
+- [x] The user installs it from GitHub (`#dev`), not from the local folder; `/speak on` works without a restart
+- [x] The plain GitHub line can only be checked after a release: now a step in `docs/releasing.md`
 
 ## Current state
 
-Works as an installed copy. Next: the user installs it from `dev` on GitHub; the plain line
-works after the release.
+Done: the user installed it from `dev` on GitHub and heard a reply from the installed copy.
 
 ## Decisions (task-local)
 

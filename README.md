@@ -82,7 +82,7 @@ python3 -m venv ~/.local/share/piper/venv
    /plugin install agent-aloud --marketplace apudiu/agent-aloud
    ```
 
-3. Start a new session and run `/speak on` to turn reading on for that project.
+3. Run `/speak on` to turn reading on for that project.
 
 To update or remove it, in a shell:
 

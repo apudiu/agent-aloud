@@ -114,6 +114,6 @@ with no settings to edit and nothing to build.
 |---|---|
 | Rationale | It's how other Claude Code plugins are installed, updated and removed |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-27, T-013 |
 | Verification | Test: the committed daemon matches the source; demonstration: an install from the repository reads a reply |
