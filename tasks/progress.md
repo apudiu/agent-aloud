@@ -28,7 +28,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-015 | Claude Code: read the selection, explain settings | in progress | @apudiu | [T-015-claude-code-selection.md](./T-015-claude-code-selection.md) |
 
 ## Planned (backlog, ordered)
 
