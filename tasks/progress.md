@@ -16,19 +16,18 @@ Replace-only snapshot, at most 8 bullets.
   question readouts and announcements, `/speak reset`, a secondary voice and speed for updates.
 - Work on `dev`; `main` is the default branch (contributors' pull requests) and gets `dev` at releases.
   CI (`check`) + a review are required on `main` (maintainer bypass); `dev` blocks force push and delete.
-- No release yet; the first will be v0.5.6.
+- First release: v0.5.6.
 - One speech daemon (`packages/core`, ADR 0010) plays for all hosts, one voice at a time.
 - Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
   fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
 - Both plugins install from GitHub with one line, running committed builds.
-- Release v0.5.6 is on hold until the user says so. Before it: OpenCode in the terminal reads nothing
-  by default (T-017). After it: the Claude Code desktop extras, then Codex.
+- To check by ear, in a terminal with the desktop app closed: OpenCode reads the last prompted session (READ-044
+  is Implemented, then Verified). Next: the Claude Code desktop extras, then Codex.
 
 ## Active tasks
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-017 | OpenCode in the terminal reads by default | in progress | @apudiu | [T-017-opencode-terminal.md](./T-017-opencode-terminal.md) |
 
 ## Planned (backlog, ordered)
 
