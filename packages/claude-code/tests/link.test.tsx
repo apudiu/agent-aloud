@@ -215,7 +215,13 @@ test('an update that Claude Code shows as a summary is a message; other thinking
   // Drawn again, and one from before this turn.
   await draw('shown', { text: 'Checking the build.', isSummary: true })
   await draw('old', { text: 'Long ago.', isSummary: true })
+  // Drawn before its row is heard of.
+  await draw('early', { text: 'Early.', isSummary: true })
+  await think('early', 'Early.')
   await end($, '')
   await until(() => at.types().includes('turn-end'))
-  expect(at.events.filter(({ type }) => type === 'text')).toEqual([{ type: 'text', id: 'shown', text: 'Checking the build.' }])
+  expect(at.events.filter(({ type }) => type === 'text')).toEqual([
+    { type: 'text', id: 'shown', text: 'Checking the build.' },
+    { type: 'text', id: 'early', text: 'Early.' },
+  ])
 })

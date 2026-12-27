@@ -720,13 +720,33 @@ describe("question playback", () => {
         await finish()
         await delta("o.\n\nThree")
         await event("text.ended", { ordinal: 0, text: "One.\n\nTwo.\n\nThree." })
-        await tool("shell")
+        await event("step.ended", { finish: "stop" })
         await finish()
         await finish()
         await finish()
         expect(spoken).toEqual(["One.", "Two.", "Three."])
         expect(voices).toEqual(Array(3).fill("en_US-amy-medium"))
         expect(player.busy).toBe(false)
+      })
+
+      test("an update goes on in the secondary voice from the paragraph after it is known", async () => {
+        writeSettings({ ...all, secondaryVoice: SECOND })
+        for (const [next, second] of [
+          [() => tool("shell"), SECOND],
+          [() => event("step.ended", { finish: "tool-calls" }), SECOND],
+          [() => tool("question"), "en_US-amy-medium"],
+        ] as const) {
+          voices.length = 0
+          message = `msg_${++step}`
+          await event("text.started", { ordinal: 0 })
+          await delta("One.\n\nTwo")
+          await event("text.ended", { ordinal: 0, text: "One.\n\nTwo." })
+          await next()
+          await finish()
+          await finish()
+          expect(voices).toEqual(["en_US-amy-medium", second])
+          expect(player.busy).toBe(false)
+        }
       })
 
       test("one paragraph waits for its kind; with the setting off, so does everything", async () => {

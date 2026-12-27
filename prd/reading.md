@@ -561,11 +561,12 @@ its project's folder in place of the session's title.
 
 Where the mode is `all` and streaming read is on (SET-019), when a second paragraph of a model
 message begins, agent-aloud shall start reading the message in the primary voice, and read each later paragraph
-as it is finished, as one reading: what stops, replaces or follows a reading acts on all of it.
+as it is finished, as one reading: what stops, replaces or follows a reading acts on all of it. Once the message
+turns out to be an update (READ-026), agent-aloud shall read its next paragraphs in the secondary voice.
 
 | Attribute | Value |
 |---|---|
-| Rationale | A long reply is heard while it is written. Its kind isn't known before it ends, but length tells: of 239 messages, 98% of the updates had one paragraph and 98% of the final replies more. An update with several paragraphs is read in the primary voice |
+| Rationale | A long reply is heard while it is written. Its kind isn't known before it ends, but length tells: of 239 messages, 98% of the updates had one paragraph and 98% of the final replies more. An update with several paragraphs therefore starts in the primary voice; the user wants only final messages and questions in it (2026-12-27) |
 | Priority | Must |
 | Status | Approved |
 | Source | User, 2026-12-27, T-016 |

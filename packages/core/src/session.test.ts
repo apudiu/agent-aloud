@@ -289,7 +289,6 @@ test("a message is read from its second paragraph on, in the primary voice, as o
   expect(sessions.isStreaming("a")).toBe(true)
   await send("a", writing("One\n\nTwo\n\nTh"))
   await send("a", row("One\n\nTwo\n\nThree"))
-  await send("a", { type: "tool", asks: false })
   await send("a", end("One\n\nTwo\n\nThree"))
   expect(heard).toEqual(["cutIn one One", "enqueue one One\nTwo", "enqueue one One\nTwo\nThree"])
   expect(readings.map(({ stream, open, key }) => [stream, open, key])).toEqual([
@@ -391,4 +390,21 @@ test("the agent's next request ends a message whose finished text never came; a 
   await send("a", { type: "tool", asks: false, isNext: true })
   expect(sessions.isStreaming("a")).toBe(false)
   expect(readings.at(-1)!.open).toBe(false)
+})
+
+test("a streamed message that turns out to be an update goes on in the secondary voice; one before a question doesn't", async () => {
+  settings(all)
+  const { send } = setup()
+  await send("a", { type: "active", at: Date.now() })
+  await send("a", writing("One\n\nT"))
+  await send("a", row("One\n\nTwo"))
+  await send("a", { type: "tool", asks: false })
+  await send("a", { type: "tool", asks: false })
+  expect(heard).toEqual(["cutIn one One", "enqueue one One\nTwo", "enqueue two One\nTwo"])
+  heard = []
+  await send("a", writing("Three\n\nF", { id: "next" }))
+  await send("a", row("Three\n\nFour"))
+  await send("a", { type: "tool", asks: true })
+  await send("a", { type: "tool", asks: false })
+  expect(heard).toEqual(["cutIn one Three", "enqueue one Three\nFour"])
 })

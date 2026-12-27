@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Settings } from '../types'
 
 // Core's VERSION and PROTOCOL (packages/core/src/protocol.ts); core's mod.test.ts keeps them the same.
-export const VERSION = 7
+export const VERSION = 8
 export const PROTOCOL = 1
 
 const TIMEOUT_MS = 2000

@@ -25,7 +25,7 @@ export interface Reading {
   // Names a message read while it is written (READ-042). Readings with the same one are the same message, each
   // with all of its text so far, and only the first begins.
   stream?: string
-  // Its message is still being written.
+  // Its message is still being written. A finished one may come again with another sound, from the next paragraph on.
   open?: boolean
   // Not the message's first part: ignored where that one never came, such as in a daemon started since.
   continues?: boolean
@@ -232,6 +232,8 @@ export function createPlayer(
       streams.add(more.stream)
       return false
     }
+    // What the finished message turned out to be decides the voice of its next paragraphs.
+    if (!more.open) reading.sound = more.sound
     // Its end is final: parts may arrive out of order.
     if (!reading.open) return true
     reading.open = more.open

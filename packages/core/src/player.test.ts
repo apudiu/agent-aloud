@@ -36,7 +36,9 @@ let children: FakeChild[]
 let spoken: string[]
 let states: PlayerState[]
 let player: Player
-const spawn = ((command: string) => {
+let args: [string, string[]][]
+const spawn = ((command: string, list: string[]) => {
+  args.push([command, list])
   const child = new FakeChild(command)
   children.push(child)
   if (command !== "pw-play" && command !== "ffmpeg") child.stdin.on("data", (chunk) => spoken.push(String(chunk)))
@@ -52,6 +54,7 @@ const finish = async () => {
 
 beforeEach(() => {
   children = []
+  args = []
   spoken = []
   states = []
   player = createPlayer((state) => states.push(state), { spawn })
@@ -305,6 +308,21 @@ describe("a message read while it is written", () => {
     await finish()
     await Bun.sleep(50)
     expect(spoken).toEqual(["One", "Next"])
+  })
+
+  test("a finished message's new voice starts with the next paragraph", async () => {
+    const voices = () => args.filter(([command]) => command !== "pw-play").map(([, list]) => list[list.indexOf("--model") + 1]!.split("/").pop())
+    player.enqueue(part("One\nTwo"))
+    await settle()
+    player.enqueue(whole("One\nTwo\nThree"))
+    player.enqueue(whole("One\nTwo\nThree", { sound: { voice: "w", speed: 1 } }))
+    // An older part changes nothing.
+    player.enqueue(part("One\nTwo"))
+    expect(output().killed).toBe(false)
+    await finish()
+    await finish()
+    expect(spoken).toEqual(["One", "Two", "Three"])
+    expect(voices()).toEqual(["v.onnx", "w.onnx", "w.onnx"])
   })
 
   test("the rest of one whose beginning went to another daemon isn't read", async () => {

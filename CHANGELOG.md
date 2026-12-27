@@ -6,7 +6,7 @@ All notable changes to agent-aloud. The format follows
 
 ## [Unreleased]
 
-## [0.5.3] - 2026-12-27
+## [0.5.4] - 2026-12-27
 
 First release: hear replies from OpenCode (desktop app and terminal) and Claude Code (terminal) read aloud
 with a local Piper voice. Linux only.
@@ -36,5 +36,5 @@ with a local Piper voice. Linux only.
   reply and above questions, and `/speak selection` to read the text you selected. With several tabs open, only the one you used last is read; closing a tab stops
   its reading.
 
-[Unreleased]: https://github.com/apudiu/agent-aloud/compare/v0.5.3...HEAD
-[0.5.3]: https://github.com/apudiu/agent-aloud/releases/tag/v0.5.3
+[Unreleased]: https://github.com/apudiu/agent-aloud/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/apudiu/agent-aloud/releases/tag/v0.5.4

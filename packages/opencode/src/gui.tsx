@@ -52,7 +52,7 @@ export default Plugin.define({
       "settings.mode.all": "Every message as it's written",
       "settings.streaming": "Streaming read",
       "settings.streaming.description":
-        "Starts speaking as soon as a message's second paragraph begins, instead of when the message is finished. Messages read this way always use the primary voice, even progress updates. Works when every message is read.",
+        "Starts speaking as soon as a message's second paragraph begins, instead of when the message is finished. A progress update read this way starts in the primary voice and changes to the secondary one at its next paragraph. Works when every message is read.",
       "settings.interrupt": "Stop reading when",
       "settings.interrupt.description": "What cuts off a reading in progress. Otherwise new messages wait their turn.",
       "settings.interrupt.both": "A new message or your prompt",

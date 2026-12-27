@@ -1277,6 +1277,8 @@ function createPlayer(onState, { voiceLock, spawn = spawnProcess, waitMs = WAIT_
       streams.add(more.stream);
       return false;
     }
+    if (!more.open)
+      reading.sound = more.sound;
     if (!reading.open)
       return true;
     reading.open = more.open;
@@ -1447,7 +1449,7 @@ var speechDirFor = (uid, exists) => exists(`/run/user/${uid}`) ? `/run/user/${ui
 var socketPath = (dir) => `${dir}/speech.sock`;
 
 // ../core/src/protocol.ts
-var VERSION = 7;
+var VERSION = 8;
 var PROTOCOL = 1;
 var HEARTBEAT_MS = 20000;
 var speechDir = () => speechDirFor(process.getuid(), existsSync2);
@@ -1784,6 +1786,14 @@ function createSessions(player, stopEverywhere, holdMs = HOLD_MS) {
     if (event.type === "tool") {
       if (event.isNext)
         endStream(client);
+      const stream = streams.get(client);
+      if (stream?.secondary && !event.asks) {
+        stream.reading.sound = stream.secondary;
+        if (stream.isWritten)
+          player.enqueue({ ...stream.reading, open: false });
+      }
+      if (stream)
+        stream.secondary = undefined;
       return settle(client, !event.asks);
     }
     if (event.type === "turn-end") {
@@ -1834,7 +1844,7 @@ function createSessions(player, stopEverywhere, holdMs = HOLD_MS) {
       if (now.mode !== "all" || !now.streaming)
         return;
       settle(client, false);
-      const stream = { reading: { ...base, text: writtenSoFar(event.text), sound, stream: `${client}:${event.id}`, open: true }, isWritten: false };
+      const stream = { reading: { ...base, text: writtenSoFar(event.text), sound, stream: `${client}:${event.id}`, open: true }, isWritten: false, secondary };
       streams.set(client, stream);
       read({ ...stream.reading });
     } else if (event.type === "text") {

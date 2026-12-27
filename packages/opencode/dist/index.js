@@ -16,7 +16,7 @@ var speechDirFor = (uid, exists) => exists(`/run/user/${uid}`) ? `/run/user/${ui
 var socketPath = (dir) => `${dir}/speech.sock`;
 
 // ../core/src/protocol.ts
-var VERSION = 7;
+var VERSION = 8;
 var PROTOCOL = 1;
 var HEARTBEAT_MS = 20000;
 var speechDir = () => speechDirFor(process.getuid(), existsSync);
@@ -2032,14 +2032,32 @@ function toolAfter(step, ordinal) {
   }
   return;
 }
+function kindIn(step, ordinal) {
+  const tool = toolAfter(step, ordinal);
+  if (tool !== undefined)
+    return kindOf({ tool });
+  if (step.finish)
+    return kindOf({ finish: step.finish });
+  return step.closed ? "final" : undefined;
+}
 function settle(messageID) {
   const step = shared.steps.get(messageID);
   if (!step)
     return;
+  for (const written of shared.written.values()) {
+    if (written.messageID !== messageID || !written.reading || !written.isWhole || !written.secondary)
+      continue;
+    const kind = kindIn(step, written.ordinal);
+    if (kind === "update") {
+      written.reading.sound = written.secondary;
+      speaker().enqueue({ ...written.reading, open: false, continues: true });
+    }
+    if (kind)
+      written.secondary = undefined;
+  }
   while (step.held.length) {
     const held = step.held[0];
-    const tool = toolAfter(step, held.ordinal);
-    const kind = tool !== undefined ? kindOf({ tool }) : step.finish ? kindOf({ finish: step.finish }) : step.closed || held.expired ? "final" : undefined;
+    const kind = kindIn(step, held.ordinal) ?? (held.expired ? "final" : undefined);
     if (!kind)
       break;
     step.held.shift();
@@ -2363,7 +2381,7 @@ var index_default = {
               }
             endWriting((written) => written.sessionID === sessionID);
             const reading = { text, sound: now.sound, sessionID, stream: key, open: true };
-            setWritten(key, { sessionID, messageID, reading, isWhole: false });
+            setWritten(key, { sessionID, messageID, ordinal: data.ordinal, reading, isWhole: false, secondary: now.secondary });
             if (now.byModel)
               speaker().cutIn({ ...reading }, now.finishParagraph);
             else
@@ -2376,13 +2394,15 @@ var index_default = {
             if (begun?.reading)
               continueReading(begun, wholeReply(data.text), true);
             else
-              setWritten(key, { sessionID: data.sessionID, messageID: data.assistantMessageID, isWhole: true });
+              setWritten(key, { sessionID: data.sessionID, messageID: data.assistantMessageID, ordinal: data.ordinal, isWhole: true });
             if (shared.streamed.size > 500)
               shared.streamed.clear();
             if (wholeReply(data.text))
               shared.streamed.set(data.sessionID, !!begun?.reading);
-            if (begun?.reading)
+            if (begun?.reading) {
+              settle(data.assistantMessageID);
               continue;
+            }
           }
           if (event.type === "session.text.started" || event.type === "session.tool.input.started") {
             const mark = event.type === "session.text.started" ? { text: data.ordinal } : { tool: String(data.name) };
@@ -2396,13 +2416,13 @@ var index_default = {
               step.finish = data.finish;
             else if (step)
               step.closed = true;
-            settle(data.assistantMessageID);
             endWriting((written) => written.messageID === data.assistantMessageID);
+            settle(data.assistantMessageID);
             continue;
           }
           if (event.type !== "session.execution.started" && event.type.startsWith("session.execution.")) {
-            closeSession(data.sessionID);
             endWriting((written) => written.sessionID === data.sessionID);
+            closeSession(data.sessionID);
             for (const [key, { sessionID }] of drafts)
               if (sessionID === data.sessionID)
                 drafts.delete(key);

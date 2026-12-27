@@ -240,21 +240,31 @@ function toolAfter(step: Step, ordinal: number): string | undefined {
   return undefined
 }
 
-// Reads the step's waiting messages in order, as far as their kind is known.
+// What a step's message is, as far as that is known.
+function kindIn(step: Step, ordinal: number): Kind | undefined {
+  const tool = toolAfter(step, ordinal)
+  if (tool !== undefined) return kindOf({ tool })
+  if (step.finish) return kindOf({ finish: step.finish })
+  return step.closed ? "final" : undefined
+}
+
+// Reads the step's waiting messages in order, as far as their kind is known, and gives an update that is read
+// already its voice from the next paragraph on (READ-042).
 function settle(messageID: string) {
   const step = shared.steps.get(messageID)
   if (!step) return
+  for (const written of shared.written.values()) {
+    if (written.messageID !== messageID || !written.reading || !written.isWhole || !written.secondary) continue
+    const kind = kindIn(step, written.ordinal)
+    if (kind === "update") {
+      written.reading.sound = written.secondary
+      speaker().enqueue({ ...written.reading, open: false, continues: true })
+    }
+    if (kind) written.secondary = undefined
+  }
   while (step.held.length) {
     const held = step.held[0]!
-    const tool = toolAfter(step, held.ordinal)
-    const kind: Kind | undefined =
-      tool !== undefined
-        ? kindOf({ tool })
-        : step.finish
-          ? kindOf({ finish: step.finish })
-          : step.closed || held.expired
-            ? "final"
-            : undefined
+    const kind = kindIn(step, held.ordinal) ?? (held.expired ? "final" : undefined)
     if (!kind) break
     step.held.shift()
     clearTimeout(held.timer)
@@ -300,6 +310,9 @@ interface Written {
   // As last sent; none for a message that wasn't read while it was written.
   reading?: Reading
   isWhole: boolean
+  ordinal: number
+  // For an update; none once its next action has told what it is.
+  secondary?: Sound
 }
 const writtenKey = (messageID: string, ordinal: number) => `${messageID}:${ordinal}`
 
@@ -624,7 +637,7 @@ export default {
               }
             endWriting((written) => written.sessionID === sessionID)
             const reading: Reading = { text, sound: now.sound, sessionID, stream: key, open: true }
-            setWritten(key, { sessionID, messageID, reading, isWhole: false })
+            setWritten(key, { sessionID, messageID, ordinal: data.ordinal, reading, isWhole: false, secondary: now.secondary })
             if (now.byModel) speaker().cutIn({ ...reading }, now.finishParagraph)
             else speaker().enqueue({ ...reading })
             continue
@@ -633,10 +646,13 @@ export default {
             drafts.delete(key)
             const begun = shared.written.get(key)
             if (begun?.reading) continueReading(begun, wholeReply(data.text), true)
-            else setWritten(key, { sessionID: data.sessionID, messageID: data.assistantMessageID, isWhole: true })
+            else setWritten(key, { sessionID: data.sessionID, messageID: data.assistantMessageID, ordinal: data.ordinal, isWhole: true })
             if (shared.streamed.size > 500) shared.streamed.clear()
             if (wholeReply(data.text)) shared.streamed.set(data.sessionID, !!begun?.reading)
-            if (begun?.reading) continue
+            if (begun?.reading) {
+              settle(data.assistantMessageID)
+              continue
+            }
           }
           if (event.type === "session.text.started" || event.type === "session.tool.input.started") {
             const mark = event.type === "session.text.started" ? { text: data.ordinal } : { tool: String(data.name) }
@@ -648,13 +664,13 @@ export default {
             const step = shared.steps.get(data.assistantMessageID)
             if (step && event.type === "session.step.ended") step.finish = data.finish
             else if (step) step.closed = true
-            settle(data.assistantMessageID)
             endWriting((written) => written.messageID === data.assistantMessageID)
+            settle(data.assistantMessageID)
             continue
           }
           if (event.type !== "session.execution.started" && event.type.startsWith("session.execution.")) {
-            closeSession(data.sessionID)
             endWriting((written) => written.sessionID === data.sessionID)
+            closeSession(data.sessionID)
             for (const [key, { sessionID }] of drafts) if (sessionID === data.sessionID) drafts.delete(key)
             if (event.type !== "session.execution.succeeded") continue
           }

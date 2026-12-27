@@ -18,8 +18,8 @@ second paragraph decides instead. READ-034 (one voice, whatever happens) must ho
 
 ## Design
 
-ADR 0011. Setting: `streaming` (default true) in `settings.json`, `effective()`, `settingsView()`,
-`changeSetting()`, OpenCode's page and RPC, the pane; for the app, not per project. `VERSION` 7, version 0.5.3.
+ADRs 0011 and 0012. Setting: `streaming` (default true) in `settings.json`, `effective()`, `settingsView()`,
+`changeSetting()`, OpenCode's page and RPC, the pane; for the app, not per project. `VERSION` 8, version 0.5.4.
 
 ## Plan / Checklist
 
@@ -43,6 +43,8 @@ Next: the user checks by ear.
 
 - User, 2026-12-27: start when the second paragraph begins; only in the mode `all`; in both apps; a setting to turn
   it off, on by default, named "Streaming read", its description telling the effect on the voices (SET-019).
+- User, 2026-12-27: a long update starts in the primary voice and changes to the secondary one at the next paragraph
+  (ADR 0012).
 
 ## Blockers / open questions
 

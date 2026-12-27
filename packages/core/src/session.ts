@@ -60,6 +60,8 @@ interface Stream {
   // As last passed on.
   reading: Reading
   isWritten: boolean
+  // For an update; none once the agent's next action has told what it is.
+  secondary?: Sound
 }
 
 export interface Sessions {
@@ -179,6 +181,12 @@ export function createSessions(player: Player, stopEverywhere: (client: string) 
     // What follows a message decides its voice (READ-026).
     if (event.type === "tool") {
       if (event.isNext) endStream(client)
+      const stream = streams.get(client)
+      if (stream?.secondary && !event.asks) {
+        stream.reading.sound = stream.secondary
+        if (stream.isWritten) player.enqueue({ ...stream.reading, open: false })
+      }
+      if (stream) stream.secondary = undefined
       return settle(client, !event.asks)
     }
     if (event.type === "turn-end") {
@@ -229,7 +237,7 @@ export function createSessions(player: Player, stopEverywhere: (client: string) 
       if (now.mode !== "all" || !now.streaming) return
       // An older message whose kind isn't known yet goes first.
       settle(client, false)
-      const stream = { reading: { ...base, text: writtenSoFar(event.text), sound, stream: `${client}:${event.id}`, open: true }, isWritten: false }
+      const stream = { reading: { ...base, text: writtenSoFar(event.text), sound, stream: `${client}:${event.id}`, open: true }, isWritten: false, secondary }
       streams.set(client, stream)
       read({ ...stream.reading })
     } else if (event.type === "text") {

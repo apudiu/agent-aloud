@@ -29,6 +29,8 @@ let openQuestion: string | undefined
 // itself; only drawing it tells which (READ-043). The value says whether the tool after it asks the user, once
 // there is one.
 const thoughts = new Map<string, { asks?: boolean }>()
+// Summaries drawn before their row was heard of, by that row; ones from earlier turns stay here unused.
+const drawnEarly = new Map<string, string>()
 
 // This is now the tab the user is in (READ-037).
 async function used($: EngineInterface) {
@@ -50,6 +52,13 @@ async function showPlaying($: EngineInterface, key: string) {
 async function showSpeakers($: EngineInterface, next: { reply: boolean; answer: boolean }) {
   const { value: now = BOTH } = await $.state.get(speakers)
   if (now.reply !== next.reply || now.answer !== next.answer) await $.state.set(speakers, next)
+}
+
+function reportSummary($: EngineInterface, id: string, text: string, { asks }: { asks?: boolean }) {
+  thoughts.delete(id)
+  report($, { type: 'text', id, text })
+  // Drawn after the tool that says which voice reads it.
+  if (asks !== undefined) report($, { type: 'tool', asks })
 }
 
 async function openSettings($: EngineInterface) {
@@ -213,7 +222,12 @@ export const register: Register = (on) => {
       if (text) {
         lastText = e.uuid
         report($, { type: 'text', id: e.uuid, text })
-      } else if (e.message.content.some((block) => block.type === 'thinking' && block.thinking)) thoughts.set(e.uuid, {})
+      } else if (e.message.content.some((block) => block.type === 'thinking' && block.thinking)) {
+        const early = drawnEarly.get(e.uuid)
+        if (early) reportSummary($, e.uuid, early, {})
+        else thoughts.set(e.uuid, {})
+        drawnEarly.delete(e.uuid)
+      }
     }
     return next(e)
   })
@@ -252,12 +266,13 @@ export const register: Register = (on) => {
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    const thought = e.surface === 'terminal' && e.props.isSummary ? thoughts.get(e.requestId) : undefined
-    if (thought) {
-      thoughts.delete(e.requestId)
-      report($, { type: 'text', id: e.requestId, text: e.props.text })
-      // Drawn after the tool that says which voice reads it.
-      if (thought.asks !== undefined) report($, { type: 'tool', asks: thought.asks })
+    if (isOn && e.surface === 'terminal' && e.props.isSummary) {
+      const thought = thoughts.get(e.requestId)
+      if (thought) reportSummary($, e.requestId, e.props.text, thought)
+      else {
+        if (drawnEarly.size > 500) drawnEarly.clear()
+        drawnEarly.set(e.requestId, e.props.text)
+      }
     }
     const drawn = await next(e)
     // Outside fullscreen the terminal reports no clicks, so a speaker there would do nothing.
