@@ -26,7 +26,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-013 | Install as a Claude Code plugin | in progress | @apudiu | [T-013-claude-code-install.md](./T-013-claude-code-install.md) |
 
 ## Planned (backlog, ordered)
 
