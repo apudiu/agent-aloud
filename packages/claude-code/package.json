@@ -7,7 +7,7 @@
   "type": "module",
   "files": [".claude-plugin", "hooks", "types", "dist"],
   "scripts": {
-    "build": "bun build ../core/src/daemon.ts --target=bun --outfile=dist/daemon.ts.js"
+    "bundle": "bun build ../core/src/daemon.ts --target=bun --outfile=dist/daemon.ts.js"
   },
   "dependencies": {
     "agent-aloud-core": "workspace:*"

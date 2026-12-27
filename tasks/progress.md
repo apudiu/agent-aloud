@@ -5,7 +5,7 @@ Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next 
 
 _Last updated: 2026-12-27_
 
-Highest task ID: T-013 (bump it when you take an ID; the lint reads it)
+Highest task ID: T-014 (bump it when you take an ID; the lint reads it)
 
 ## Now
 
@@ -26,10 +26,10 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
+| T-014 | OpenCode one-line install | in progress | @apudiu | [T-014-opencode-install.md](./T-014-opencode-install.md) |
 
 ## Planned (backlog, ordered)
 
-- [ ] OpenCode one-line install from GitHub (`opencode plugin add`); fails today on `workspace:*` and the unbuilt `dist`.
 - [ ] Claude Code desktop extras: right-click "Read aloud" (CTL-017), hover-only speaker (CTL-016).
 - [ ] Codex support (`packages/codex`).
 

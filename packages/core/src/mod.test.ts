@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { PROTOCOL, VERSION } from "./protocol.ts"
 import { questionKey } from "./session.ts"
@@ -16,15 +16,33 @@ test("the question speaker waits for the key core gives a question's reading", (
   expect(source("register.tsx")).toContain(questionKey("${id}"))
 })
 
-// HOST-009: an install from GitHub runs the committed build, and updates go by the plugin's version.
-test("the committed daemon is built from this source", () => {
-  const mod = join(import.meta.dir, "../../claude-code")
-  const out = mkdtempSync("/tmp/agent-aloud-build-")
-  const build = ["bun", "build", "../core/src/daemon.ts", "--target=bun", `--outfile=${out}/daemon.ts.js`]
-  expect(Bun.spawnSync(build, { cwd: mod }).exitCode).toBe(0)
-  const same = readFileSync(`${out}/daemon.ts.js`, "utf8") === readFileSync(join(mod, "dist/daemon.ts.js"), "utf8")
-  rmSync(out, { recursive: true })
-  if (!same) throw new Error("packages/claude-code/dist is out of date: run `bun run build`")
+// HOST-009, HOST-010: installs from GitHub run the committed builds.
+test.each(["claude-code", "opencode"])("the committed %s build is made from this source", (name) => {
+  const root = join(import.meta.dir, "../../..")
+  const copy = mkdtempSync("/tmp/agent-aloud-build-")
+  try {
+    for (const path of ["package.json", "packages/core", `packages/${name}`])
+      cpSync(join(root, path), join(copy, path), { recursive: true, verbatimSymlinks: true, filter: (from) => !/\/dist$/.test(from) })
+    symlinkSync(join(root, "node_modules"), join(copy, "node_modules"))
+    const built = Bun.spawnSync(["bun", "run", "bundle"], { cwd: join(copy, "packages", name) })
+    expect(built.exitCode).toBe(0)
+    const dist = (at: string) => {
+      const dir = join(at, "packages", name, "dist")
+      // Bun names a file's source by its path, which differs in the copy.
+      const text = (file: string) => readFileSync(join(dir, file), "utf8").replace(/^\/\/ \S+$/gm, "")
+      return new Map(readdirSync(dir).sort().map((file) => [file, Bun.hash(text(file))]))
+    }
+    if (!Bun.deepEquals(dist(copy), dist(root))) throw new Error(`packages/${name}/dist is out of date: run \`bun run build\``)
+  } finally {
+    rmSync(copy, { recursive: true })
+  }
+}, 30_000)
+
+// npm builds a git package that has one of these scripts, which can't work outside this repo.
+test("OpenCode can install the plugin from git", () => {
+  const { scripts, dependencies } = JSON.parse(readFileSync(join(import.meta.dir, "../../opencode/package.json"), "utf8"))
+  for (const name of ["build", "prepare", "prepack", "preinstall", "install", "postinstall"]) expect(scripts).not.toHaveProperty(name)
+  expect(dependencies).toBeUndefined()
 })
 
 test("the plugin has the repo's version, and the marketplace lists it", () => {

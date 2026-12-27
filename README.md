@@ -59,7 +59,7 @@ leave your machine.
 - Python 3 with `venv`, for Piper
 - `ffmpeg`, only for speeds above 2x
 - OpenCode 2.5.1 or later, or Claude Code 2.1.345 or later
-- [Bun](https://bun.sh), to build the OpenCode plugin and, for Claude Code, to play the voice
+- [Bun](https://bun.sh), only for Claude Code, to play the voice
 
 ## Install
 
@@ -93,33 +93,45 @@ claude plugin marketplace remove agent-aloud
 
 ### OpenCode
 
-1. Install [Bun](https://bun.sh), then download and build the plugin:
+1. In a shell (`opencode-cli` comes with the desktop app; with OpenCode in the terminal, use `opencode`):
 
    ```sh
-   git clone https://github.com/apudiu/agent-aloud.git
-   cd agent-aloud
-   bun install
-   bun run build
+   /opt/OpenCode/resources/opencode-cli plugin add 'github:apudiu/agent-aloud#main::path:packages/opencode'
    ```
 
-2. Add it to `~/.config/opencode/opencode.jsonc`, using the absolute path:
-
-   ```jsonc
-   {
-     "plugins": ["/path/to/agent-aloud/packages/opencode"]
-   }
-   ```
-
-3. Quit OpenCode, stop its background service, which goes on after the app quits, and open OpenCode again:
+2. Quit OpenCode, stop its background service, which goes on after the app quits, and open OpenCode again:
 
    ```sh
    /opt/OpenCode/resources/opencode-cli service stop
    ```
 
-4. In a session, run `/speak on` to turn reading on for that project.
+3. In a session, run `/speak on` to turn reading on for that project.
 
-To update, run `git pull`, `bun install` and `bun run build` in that folder, then do step 3 again. To remove it,
-take the line out of `opencode.jsonc`, do step 3 again and delete the folder.
+OpenCode checks for updates when it starts and once a day, and installs them; `opencode-cli plugin update` does it
+now. To remove it, use the command in
+step 1 with `remove` in place of `add`, then do step 2 again.
+
+### The latest unreleased version
+
+New work lands on the `dev` branch first and may be unfinished. To install from it:
+
+- Claude Code: `/plugin install agent-aloud --marketplace apudiu/agent-aloud#dev`
+- OpenCode: use `#dev` in place of `#main` in step 1.
+
+### From a clone
+
+To change the code, or run it from your own copy, with [Bun](https://bun.sh):
+
+```sh
+git clone https://github.com/apudiu/agent-aloud.git
+cd agent-aloud
+bun install
+bun run build
+```
+
+- Claude Code: start it with `claude --plugin-dir /path/to/agent-aloud/packages/claude-code`.
+- OpenCode: add `"plugins": ["/path/to/agent-aloud/packages/opencode"]` to `~/.config/opencode/opencode.jsonc`, then
+  do step 2 above.
 
 ## Usage
 

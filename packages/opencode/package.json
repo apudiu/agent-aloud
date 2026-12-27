@@ -6,18 +6,16 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./index.ts",
+    ".": "./dist/index.js",
     "./gui-experimental": "./dist/gui-experimental.cjs"
   },
-  "files": ["index.ts", "rpc.ts", "src", "dist"],
+  "files": ["dist"],
   "scripts": {
-    "build": "vite build"
-  },
-  "dependencies": {
-    "@opencode/plugin": "2.5.1",
-    "agent-aloud-core": "workspace:*"
+    "bundle": "vite build && bun build index.ts --target=bun --outfile=dist/index.js && bun build ../core/src/daemon.ts --target=bun --outfile=dist/daemon.ts"
   },
   "devDependencies": {
+    "@opencode/plugin": "2.5.1",
+    "agent-aloud-core": "workspace:*",
     "effect": "4.1.0",
     "solid-js": "1.9.17",
     "vite": "7.3.8",

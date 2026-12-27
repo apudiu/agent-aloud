@@ -27,15 +27,16 @@ Reads coding agents' replies aloud with a local Piper voice. OpenCode and Claude
 |------|---------|
 | All CI checks | `bun run check` (`docs/ci.md`) |
 | One test file | `bun test path/to/file.test.ts` |
-| Build the desktop part | `bun --filter agent-aloud-opencode build` |
+| Build the OpenCode plugin | `bun --filter agent-aloud-opencode bundle` |
 | Claude Code mod checks (need `claude`, not in CI) | `claude plugin validate packages/claude-code`, `claude plugin test packages/claude-code` |
 | Task + PRD lint, next free task ID | `bun tools/agent-hooks/taskcheck.ts` |
 | Scan staged changes for leaks | `bun tools/agent-hooks/stagedcheck.ts` |
 
-- OpenCode reloads the server part when `index.ts` changes; rebuild after editing `src/gui.tsx`.
+- OpenCode runs `packages/opencode/dist`: rebuild after any change there, and commit it. No script there may be
+  named `build`: npm would run it when installing from git.
 - After a change in `packages/core`: raise `VERSION` in `src/protocol.ts` and in
   `packages/claude-code/hooks/link.ts`, run `bun run build` and commit
-  `packages/claude-code/dist` with it (installs from GitHub run it; a test compares them), then quit
+  both `dist` folders with it (installs from GitHub run them; a test compares them), then quit
   OpenCode, run `opencode-cli service stop` and open it again.
 - Test without sound: point `piper` in `~/.config/agent-aloud/settings.json` at a stand-in; tell the user
   before playing any test audio. Tests swap the home directory before core settings load: reading them can

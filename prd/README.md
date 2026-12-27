@@ -18,7 +18,7 @@ same change. The lint (`bun tools/agent-hooks/taskcheck.ts`) checks the files ag
 | [reading.md](reading.md) | READ | What is read, when, how it's cleaned up, what stops it, speed and voice | READ-041 |
 | [controls.md](controls.md) | CTL | Commands, buttons and selection reading | CTL-020 |
 | [settings.md](settings.md) | SET | App settings, project file, precedence | SET-018 |
-| [hosts.md](hosts.md) | HOST | Which agent tools and platforms are supported | HOST-009 |
+| [hosts.md](hosts.md) | HOST | Which agent tools and platforms are supported | HOST-010 |
 
 ## Conventions
 

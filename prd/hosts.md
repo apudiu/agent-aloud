@@ -117,3 +117,16 @@ with no settings to edit and nothing to build.
 | Status | Verified |
 | Source | User, 2026-12-27, T-013 |
 | Verification | Test: the committed daemon matches the source; demonstration: an install from the repository reads a reply |
+
+### HOST-010 · Install as an OpenCode plugin
+
+agent-aloud shall be installable in OpenCode from its GitHub repository with one `opencode plugin add` command,
+with no clone, build or settings to edit.
+
+| Attribute | Value |
+|---|---|
+| Rationale | People should be able to install it without a development setup |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-27, T-014 |
+| Verification | Test: the committed build matches the source; demonstration: an install from the repository reads a reply |
