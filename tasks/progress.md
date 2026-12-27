@@ -24,7 +24,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-011 | Shared speech daemon, with OpenCode moved onto it | in progress | @apudiu | [T-011-speech-daemon.md](./T-011-speech-daemon.md) |
 
 ## Planned (backlog, ordered)
 
