@@ -26,7 +26,6 @@ Replace-only snapshot, at most 8 bullets.
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
-| T-012 | Claude Code mod, terminal first | in progress | @apudiu | [T-012-claude-code-mod.md](./T-012-claude-code-mod.md) |
 
 ## Planned (backlog, ordered)
 
