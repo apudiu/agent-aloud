@@ -5,6 +5,7 @@
 import { createEffect, createSignal, onMount, untrack } from "solid-js"
 import { Schema } from "effect"
 import { Command, Plugin, SettingsPage, Slot, Store } from "@opencode/plugin/gui"
+import { present } from "agent-aloud-core/presence"
 import { Speak, type SpeakState } from "../rpc"
 
 const speaker = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none">
@@ -87,6 +88,17 @@ export default Plugin.define({
       "settings.openOnly.description":
         "Read replies automatically only for the session on screen. Sessions in other tabs stay silent. Turn off to also hear sessions used from the terminal UI.",
     },
+  },
+  // In the app's main process, for as long as the app runs: its end ends OpenCode's readings (READ-035), as
+  // the background service with the server part goes on. The IDs of its clients start with "opencode-".
+  main(ctx) {
+    const app = present("opencode-app", "opencode-")
+    // Quitting closes the windows first; the process can take seconds more.
+    ctx.windows.on("close", (closed) => {
+      if (ctx.windows.list().every((window) => window === closed)) app.leave()
+    })
+    ctx.windows.on("open", () => app.enter())
+    return app.handOver
   },
   setup(ctx) {
     const [state, setState] = createSignal<SpeakState>({ speaking: false })

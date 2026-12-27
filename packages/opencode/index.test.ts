@@ -5,13 +5,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { PassThrough } from "node:stream"
 
-// Playback tests run the real plugin with stand-in processes and a throwaway home (so speak.json is a
+// Playback tests run the real plugin with stand-in processes and a throwaway home (so the settings are a
 // test file): both must be in place before index.ts loads, hence the import below them.
 const home = mkdtempSync(join(tmpdir(), "agent-aloud-home-"))
 // Bun's homedir() ignores a changed HOME, so replace it.
 const os = await import("node:os")
 mock.module("node:os", () => ({ ...os, homedir: () => home }))
-const configPath = join(home, ".config/opencode/speak.json")
+const configPath = join(home, ".config/agent-aloud/settings.json")
 
 class FakeChild extends EventEmitter {
   stdin = new PassThrough()
@@ -50,22 +50,30 @@ mock.module("node:child_process", () => ({
   },
 }))
 
-const {
-  announcement,
-  default: plugin,
-  firstParagraph,
-  installedVoices,
-  kindOf,
-  partKind,
-  PROJECT_FILE,
-  questionReading,
-  questionText,
-  readProject,
-  secondaryOf,
-  SPEEDS,
-  wholeReply,
-} =
-  await import("./index.ts")
+const { installedVoices, PROJECT_FILE, readProject, secondaryOf, SPEEDS } = await import("agent-aloud-core/settings")
+const { announcement, firstParagraph, questionReading, wholeReply } = await import("agent-aloud-core/text")
+const { createPlayer } = await import("agent-aloud-core/player")
+
+// Never the real client: it would start a daemon for this user. Its options are what the plugin wires up.
+let options: any
+mock.module("agent-aloud-core/client", () => ({ createClient: (given: unknown) => ((options = given), speaker) }))
+// The daemon's player, in this process: the socket between them has its own tests (packages/core).
+const { Speak } = await import("./rpc.ts")
+const player = createPlayer((state) => options?.onState(state))
+const userStops: boolean[] = []
+const speaker = {
+  ...player,
+  get state() {
+    return player.state
+  },
+  start() {},
+  stop(dropHeld: boolean) {
+    userStops.push(dropHeld)
+    player.stop()
+  },
+}
+const { default: plugin, kindOf, partKind, questionText } = await import("./index.ts")
+const shared = (globalThis as any).__agentAloud
 
 // Stand-in voices in the default voices folder: a model and its .json each; `half` has no .json.
 const voicesDir = join(home, ".local/share/piper/voices")
@@ -76,10 +84,9 @@ for (const name of ["en_US-amy-medium", "en_GB-second-low", "en_GB-third-low"]) 
 }
 writeFileSync(join(voicesDir, "half.onnx"), "")
 const SECOND = "en_GB-second-low"
-const { Speak } = await import("./rpc.ts")
 // How long a message waits for its kind (READ-030), shortened from 3 s.
 const HOLD = 100
-;(globalThis as any).__speakPlugin.holdMs = HOLD
+shared.holdMs = HOLD
 
 const dirs: string[] = [home]
 const project = (contents?: string) => {
@@ -222,7 +229,7 @@ describe("question playback", () => {
   const root = mkdtempSync(join(tmpdir(), "agent-aloud-project-"))
   dirs.push(root)
   const writeSettings = (extra: object = {}) => {
-    mkdirSync(join(home, ".config/opencode"), { recursive: true })
+    mkdirSync(join(home, ".config/agent-aloud"), { recursive: true })
     writeFileSync(configPath, JSON.stringify({ projects: [root], interrupt: "never", ...extra }))
   }
   const sessions = new Map<string, object>([
@@ -398,6 +405,64 @@ describe("question playback", () => {
     expect(spoken).toEqual(["Settings are back to their defaults. This project's speak file still overrides some of them."])
   })
 
+  // SET-017
+  test("a settings file that can't be read is left alone, and saving says so", async () => {
+    writeFileSync(join(root, PROJECT_FILE), `{ "enabled": true }`)
+    for (const text of ["speed 2", "mode full", "on", "off", "reset"]) {
+      writeFileSync(configPath, `{ "projects": [`)
+      await command.execute({ sessionID: "ses_view", prompt: { text } })
+      expect(spoken.at(-1)).toBe("The settings file can't be read, so nothing was saved.")
+      expect(readFileSync(configPath, "utf8")).toBe(`{ "projects": [`)
+    }
+    const changes = {
+      setSpeed: { speed: 2 },
+      setMode: { mode: "full" },
+      setInterrupt: { interrupt: "never" },
+      setFinishParagraph: { finishParagraph: true },
+      setOpenOnly: { openOnly: false },
+      setAnnounceQuestions: { announceQuestions: false },
+      setVoice: { voice: SECOND },
+      setSecondaryVoice: { secondaryVoice: SECOND },
+      setSecondarySpeed: { secondarySpeed: 2 },
+    }
+    expect(Object.keys(changes).sort()).toEqual(Object.keys(rpc).filter((name) => name.startsWith("set")).sort())
+    for (const [name, input] of Object.entries(changes)) {
+      spoken.length = 0
+      expect(await rpc[name](input)).toEqual({})
+      expect(spoken).toEqual(["The settings file can't be read, so nothing was saved."])
+      expect(readFileSync(configPath, "utf8")).toBe(`{ "projects": [`)
+    }
+  })
+
+  // READ-036
+  test("the user's stop is everywhere; a prompt's stop is not", async () => {
+    writeSettings({ interrupt: "user" })
+    userStops.length = 0
+    await push("session.execution.started", { sessionID: "ses_view" })
+    await command.execute({ sessionID: "ses_view", prompt: { text: "stop" } })
+    await rpc.stop()
+    expect(userStops).toEqual([false, true, true])
+  })
+
+  // READ-034
+  test("an in-process player from before the daemon is silenced on the first load", async () => {
+    const killed: string[] = []
+    const old: any = { queue: ["x"], current: {}, player: [{ kill: () => killed.push("player") }] }
+    ;(globalThis as any).__speakPlugin = old
+    const loaded = await plugin.setup({
+      location: { directory: "/elsewhere" },
+      command: { transform: async () => {} },
+      rpc: { register: async () => ({ events: { emit: async () => {} }, dispose: async () => {} }) },
+      event: { subscribe: () => ({ async *[Symbol.asyncIterator]() {} }) },
+    })
+    loaded()
+    expect(killed).toEqual(["player"])
+    // An old instance for another location still lives, and starts a reading.
+    old.player = [{ kill: () => killed.push("later") }]
+    expect(killed).toEqual(["player", "later"])
+    delete (globalThis as any).__speakPlugin
+  })
+
   // READ-019
   test("a reload leaves the reading playing", async () => {
     await rpc.say({ text: "Still going" })
@@ -540,6 +605,26 @@ describe("question playback", () => {
     test("Stop drops what waits", async () => {
       await write("Never heard.")
       await rpc.stop()
+      await tool("shell")
+      await Bun.sleep(HOLD + 20)
+      expect(spoken).toEqual([])
+    })
+
+    // READ-035
+    test("when the desktop app quits, what waits is dropped and its windows count as closed", async () => {
+      await write("Held.")
+      options.onClosed()
+      await tool("shell")
+      message = `msg_${++step}`
+      await write("Written after.")
+      await tool("shell")
+      expect(spoken).toEqual([])
+    })
+
+    // READ-036
+    test("the user's Stop in another tool drops what waits here", async () => {
+      await write("Held.")
+      options.onStopped()
       await tool("shell")
       await Bun.sleep(HOLD + 20)
       expect(spoken).toEqual([])

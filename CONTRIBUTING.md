@@ -38,7 +38,7 @@ Follow [Install](README.md#install) in the README, pointing OpenCode at your clo
 - Bun only: don't use npm, pnpm or yarn. Pin new dependencies to an exact version.
 - OpenCode reloads the server part (`packages/opencode/index.ts`) on save; rebuild after editing the
   desktop part (`packages/opencode/src/gui.tsx`).
-- To test without sound, point `piper` in `~/.config/opencode/speak.json` at a stand-in script that
+- To test without sound, point `piper` in `~/.config/agent-aloud/settings.json` at a stand-in script that
   prints silence.
 
 ## Make a change

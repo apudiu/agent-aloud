@@ -81,7 +81,7 @@ agent-aloud shall play at most one reading at a time.
 |---|---|
 | Rationale | Overlapping voices are unintelligible |
 | Priority | Must |
-| Status | Verified |
+| Status | Retired: one voice across every app, crashes included (T-011); replaced by READ-034 |
 | Source | User, 2026-12-14 |
 | Verification | Test: one player process per reading across all project instances |
 
@@ -450,3 +450,42 @@ agent-aloud shall read the first question as in READ-025 and not the later ones.
 | Status | Approved |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Demonstration: a two-question dialog; only the first is read |
+
+### READ-034 · One voice, whatever happens
+
+agent-aloud shall never have more than one of its voices sounding at a time, across all agent tools,
+sessions and projects, including after one of its own programs crashes, restarts or is updated.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The user, 2026-12-27: "under any circumstances there's only one voice speaking"; replaces READ-006 |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-011 |
+| Verification | Test: two daemons, and a daemon killed while reading, with stand-in players that record when each sounds |
+
+### READ-035 · OpenCode closes
+
+When OpenCode's desktop app closes, agent-aloud shall stop OpenCode's reading and drop those waiting from
+it, within 1 second; when OpenCode ends without a desktop app, within 10 seconds.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Playback no longer lives inside OpenCode, so it would otherwise read on after the app is gone; the user asked for 1 second or less |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-011 |
+| Verification | Test: an app that closes while its service lives on, and one that comes back at once (READ-019); demonstration in the desktop app |
+
+### READ-036 · Stop everywhere
+
+When the user stops reading in one agent tool, agent-aloud shall stop the current reading and drop
+everything waiting to be read, whichever agent tools they come from.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Stop means silence |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-011 |
+| Verification | Test: a stop from one client reaches messages another holds |

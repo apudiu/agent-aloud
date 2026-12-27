@@ -203,7 +203,7 @@ host.
 |---|---|
 | Rationale | The user wants one set of settings whichever agent tool reads (T-010) |
 | Priority | Must |
-| Status | Approved |
+| Status | Implemented |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Inspection: OpenCode and Claude Code read and write the same file |
 
@@ -216,6 +216,20 @@ exists, agent-aloud shall create the new file from it once and leave the old fil
 |---|---|
 | Rationale | Existing OpenCode users keep their settings without doing anything |
 | Priority | Must |
-| Status | Approved |
+| Status | Verified |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Test: a stand-in old file is carried over once and left as it was |
+
+### SET-017 · Unreadable settings file
+
+If the app settings file exists but can't be parsed, then agent-aloud shall leave it as it is, use the
+defaults, and answer a `/speak` action or a Settings page change that saves a setting by saying "The
+settings file can't be read, so nothing was saved."
+
+| Attribute | Value |
+|---|---|
+| Rationale | Saving over it would lose what it holds, the opted-in projects included |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-011 |
+| Verification | Test: each saving action with a broken file leaves it unchanged and says so |

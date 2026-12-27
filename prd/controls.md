@@ -259,3 +259,16 @@ settings of SET-001 (without the header speaker), SET-008, SET-009, SET-010, SET
 | Status | Approved |
 | Source | User, 2026-12-15, T-010 |
 | Verification | Demonstration: each setting changed in the pane applies to the next reading |
+
+### CTL-020 · Speakers follow every reading
+
+While any agent tool's reading plays, agent-aloud shall show OpenCode's header speaker as reading and
+stop that reading when it is clicked.
+
+| Attribute | Value |
+|---|---|
+| Rationale | One click stops any voice, as it does today for any session |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-011 |
+| Verification | Demonstration: a reading from another client pulses the speaker; a click stops it |

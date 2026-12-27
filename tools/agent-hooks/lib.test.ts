@@ -68,7 +68,10 @@ Highest task ID: ${highest}
 |----|------|--------|-------|------|
 ${rows}
 `
-  const task = (status: string) => `# T-001 · test\n\nStatus: ${status}\nStarted: 2026-12-14 · Updated: 2026-12-14\n`
+  // Updated today unless given: the lint warns about in-progress tasks left alone for days.
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+  const task = (status: string, updated = daysAgo(0)) =>
+    `# T-001 · test\n\nStatus: ${status}\nStarted: 2026-12-14 · Updated: ${updated}\n`
 
   test("a task with a row and a known status is clean", () => {
     const dir = repo({
@@ -76,6 +79,14 @@ ${rows}
       "tasks/T-001-test.md": task("in progress"),
     })
     expect(taskWarnings(dir)).toEqual([])
+  })
+
+  test("warns on an in-progress task left alone for more than a week", () => {
+    const dir = repo({
+      "tasks/progress.md": dashboard("| T-001 | test | in progress | @x | [T-001-test.md](./T-001-test.md) |"),
+      "tasks/T-001-test.md": task("in progress", daysAgo(20)),
+    })
+    expect(taskWarnings(dir)).toEqual([expect.stringMatching(/^T-001-test\.md is in progress but not updated for (19|20|21) days$/)])
   })
 
   test("warns on a missing row, an unknown status and a row without a file", () => {

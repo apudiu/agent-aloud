@@ -54,7 +54,7 @@ leave your machine.
 
 ## Requirements
 
-- Linux with PipeWire (`pw-play`)
+- Linux with PipeWire (`pw-play`) and util-linux (`flock`, `setsid`; every distribution has it)
 - Python 3 with `venv`, for Piper
 - `ffmpeg`, only for speeds above 2x
 - OpenCode 2.5.1 or later, and [Bun](https://bun.sh) to build the plugin
@@ -84,6 +84,13 @@ leave your machine.
    {
      "plugins": ["/path/to/agent-aloud/packages/opencode"]
    }
+   ```
+
+   After updating agent-aloud, run `bun install` and `bun run build` again. Then quit OpenCode, stop its
+   background service, which goes on after the app quits, and open OpenCode again:
+
+   ```sh
+   /opt/OpenCode/resources/opencode-cli service stop
    ```
 
 4. In a session, run `/speak on` to turn reading on for that project.
@@ -137,7 +144,8 @@ In the desktop app:
 
 ### App settings
 
-The Settings page and `/speak` save to `~/.config/opencode/speak.json`. The three speaker-button
+The Settings page and `/speak` save to `~/.config/agent-aloud/settings.json`, one file for every
+agent tool, filled once from `~/.config/opencode/speak.json` if you had that. The three speaker-button
 switches are kept by the desktop app itself.
 
 ### Project settings
@@ -176,7 +184,7 @@ Last checked 2026-12-14 (v0.5.0):
 | Piper | `piper-tts` 1.9.1, `onnxruntime` 1.32.0 |
 | Voice | `en_US-amy-medium` |
 | ffmpeg | 8.0.1 (only for speeds above 2x) |
-| Bun | 1.4.5 (also built with 1.4.4) |
+| Bun | 1.5.0 (also built with 1.4.5 and 1.4.4) |
 | `@opencode/plugin` | 2.5.1 |
 | `solid-js` | 1.9.17 (the version the OpenCode desktop app ships) |
 | `vite` / `vite-plugin-solid` | 7.3.8 / 2.11.17 |

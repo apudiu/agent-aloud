@@ -27,3 +27,18 @@ All notable changes to agent-aloud. The format follows
 - An optional secondary voice reads the agent's progress updates, so they sound different from the
   final reply, at its own speed if you like. Both voices can be picked on Settings > Speech, which also
   shows where to get more voices.
+- One voice at a time across every agent tool, session and project: a small background program plays all
+  readings, starts by itself and leaves after 10 idle minutes.
+
+### Changed
+
+- App settings moved to `~/.config/agent-aloud/settings.json`, shared by every agent tool; your OpenCode
+  settings are copied there once. After updating, run `bun install` and `bun run build`, then quit
+  OpenCode, stop its background service and open it again (README, Install).
+- Quitting the OpenCode desktop app ends its reading within a second.
+- Stop also drops messages waiting in other agent tools.
+
+### Fixed
+
+- A settings file that can't be parsed is no longer replaced with the defaults.
+- The speaker no longer keeps pulsing after Stop in the pause between two messages.

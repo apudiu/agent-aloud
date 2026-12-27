@@ -6,7 +6,9 @@ planned (`prd/hosts.md`). Ships as versioned releases.
 ## Repository shape
 
 - `packages/opencode/`: OpenCode plugin: server `index.ts`, desktop `src/gui.tsx`, RPC `rpc.ts`.
-- `packages/<host>/`: one package per host; shared code goes in `packages/core/` once two hosts need it.
+- `packages/core/`: shared by all hosts: settings, text clean-up, and the speech daemon that plays every
+  reading (ADR 0010).
+- `packages/<host>/`: one package per host.
 - `prd/`: requirements. `docs/decisions/`: ADRs. `tasks/`: work tracking. `MEMORY.md` + `memory/`:
   durable facts. `tools/agent-hooks/`: agent hooks and lints.
 - Working for an outside contributor: follow `CONTRIBUTING.md` and skip `tasks/`.
@@ -28,8 +30,11 @@ planned (`prd/hosts.md`). Ships as versioned releases.
 | Scan staged changes for leaks | `bun tools/agent-hooks/stagedcheck.ts` |
 
 - OpenCode reloads the server part when `index.ts` changes; rebuild after editing `src/gui.tsx`.
-- Test without sound: point `piper` in `~/.config/opencode/speak.json` at a stand-in; tell the user
-  before playing any test audio.
+- After a change in `packages/core`: raise `VERSION` in `src/protocol.ts`, then quit
+  OpenCode, run `opencode-cli service stop` and open it again.
+- Test without sound: point `piper` in `~/.config/agent-aloud/settings.json` at a stand-in; tell the user
+  before playing any test audio. Tests swap the home directory before core settings load: reading them can
+  create the file.
 
 ## Never
 
