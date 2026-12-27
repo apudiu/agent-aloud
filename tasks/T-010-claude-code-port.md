@@ -2,7 +2,7 @@
 
 Status: in progress
 Owner: @apudiu
-Started: 2026-12-15 · Updated: 2026-12-15
+Started: 2026-12-15 · Updated: 2026-12-27
 Dashboard: [progress.md](./progress.md)
 
 ## Goal
@@ -147,9 +147,9 @@ WSL and cloud sessions.
 
 Feasibility pass done: docs, types, CLI checks (2.1.347) and desktop checks (claude-desktop
 19.9903.1, Claude Code 2.1.345), results in the checklist and matrix; the user's choices are in
-Decisions. Throwaway mod and daemon stopped; `~/.claude/settings.json` restored. Next: plan the build
-(core daemon task, Claude Code mod task) and write their PRD entries, starting with the open checks
-below.
+Decisions. Throwaway mod and daemon stopped; `~/.claude/settings.json` restored. The Claude
+Code PRD entries are written and approved by the user (2026-12-27). Next: T-011 (shared speech
+daemon), then the Claude Code mod, terminal first.
 
 ## Decisions (task-local)
 
@@ -163,16 +163,22 @@ All by the user, 2026-12-15:
 - CLI "only the viewed session": in the agent view, the session that is opened; in the single
   view, the running session; plus terminal focus where Claude Code can tell it.
 - One settings file shared by all hosts.
+- Build order: shared speech daemon first (T-011), then the Claude Code mod; OpenCode moves onto
+  the daemon in T-011.
+- Shared settings file: `~/.config/agent-aloud/settings.json`, filled once from
+  `~/.config/opencode/speak.json` where that exists.
+- Draft the Claude Code PRD entries here, as Proposed, for the user to approve; close T-010 after.
+
+By the user, 2026-12-27:
+- All ten drafted entries approved (READ-032, READ-033, CTL-015..CTL-019, SET-015, SET-016, HOST-007).
+- The mod covers the terminal first; desktop extras (right-click menu, hover speaker) are a later task.
 
 ## Blockers / open questions
 
 - CLI "viewed session" (decided below) needs a check before it is built: whether opening a
   session in the agent view raises `session.attach` / changes `e.props.view`, and whether
   `EngineState.focus` reports terminal focus in the user's terminal.
-- Where the shared settings file lives (one file for all hosts, decided below): path to choose
-  when the core task is planned.
-- Later questions of a multi-question dialog can't be followed (READ-025): accept or rethink when
-  writing the Claude Code PRD entries.
+- Later questions of a multi-question dialog: settled by READ-033 (only the first is read).
 
 ## Risks
 

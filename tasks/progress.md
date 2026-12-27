@@ -3,7 +3,7 @@
 Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next free ID:
 `bun tools/agent-hooks/taskcheck.ts`. Cap ~80 lines; shipped work goes to `CHANGELOG.md`, never here.
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-27_
 
 Highest task ID: T-010 (bump it when you take an ID; the lint reads it)
 
@@ -27,10 +27,14 @@ Replace-only snapshot, at most 8 bullets.
 
 ## Planned (backlog, ordered)
 
-- [ ] Claude Code support (`packages/claude-code`): feasibility in T-010; a mod (user, 2026-12-15).
+- [ ] Shared speech core (`packages/core`): a local speech daemon owning Piper, the queue, stop
+  rules and the shared settings file, used by all sessions and hosts; OpenCode moves onto it
+  (ADR 0009, SET-015, SET-016).
+- [ ] Claude Code support (`packages/claude-code`): a mod (ADR 0009), terminal first. Before building
+  READ-032, check whether opening a session in the agent view raises `session.attach` and whether
+  terminal focus is reported.
+- [ ] Claude Code desktop extras: right-click "Read aloud" (CTL-017), hover-only speaker (CTL-016).
 - [ ] Codex support (`packages/codex`).
-- [ ] Shared speech core (`packages/core`): a local speech daemon owning Piper, the queue and stop
-  rules, shared by all sessions and hosts (decided by the user 2026-12-15, T-010).
 
 ## Deferred
 

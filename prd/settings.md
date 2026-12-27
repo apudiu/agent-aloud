@@ -193,3 +193,29 @@ file and the app settings file, overriding the secondary speed as SET-003 does f
 | Status | Verified |
 | Source | User, 2026-12-14, T-009 |
 | Verification | Test: the project RPC returned a valid preset and dropped an invalid one |
+
+### SET-015 · One settings file for all hosts
+
+agent-aloud shall keep its app settings in `~/.config/agent-aloud/settings.json`, one file for every
+host.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The user wants one set of settings whichever agent tool reads (T-010) |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Inspection: OpenCode and Claude Code read and write the same file |
+
+### SET-016 · Settings carried over once
+
+When agent-aloud finds no `~/.config/agent-aloud/settings.json` and `~/.config/opencode/speak.json`
+exists, agent-aloud shall create the new file from it once and leave the old file unchanged.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Existing OpenCode users keep their settings without doing anything |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Test: a stand-in old file is carried over once and left as it was |

@@ -422,3 +422,31 @@ picked, or at the primary speed while none is picked.
 | Status | Verified |
 | Source | User, 2026-12-14, T-009 |
 | Verification | Test: an update read at the secondary speed, and at the primary speed with none picked |
+
+### READ-032 · Viewed session in the Claude Code terminal
+
+While "only the session you're viewing" is on, agent-aloud shall read automatically in the Claude Code
+terminal only for the session on screen (the session opened in the agent view, or the running
+session in the single view) and, where Claude Code reports whether the terminal has focus, only
+while it has focus.
+
+| Attribute | Value |
+|---|---|
+| Rationale | A terminal has no tabs to report like the desktop app; the user wants the open session, and focus where it can be known |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: a session opened in the agent view and one left in the background; focus checked where reported |
+
+### READ-033 · Several questions in Claude Code
+
+Where automatic reading is on, when the agent asks several questions at once in Claude Code,
+agent-aloud shall read the first question as in READ-025 and not the later ones.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Claude Code tells a plugin nothing when the user moves to another question of the dialog (T-010), so READ-025's later questions can't follow the user |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: a two-question dialog; only the first is read |

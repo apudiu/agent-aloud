@@ -192,3 +192,70 @@ choosing an answer.
 | Status | Verified |
 | Source | User, 2026-12-14 (CTL-011); question speaker, User, 2026-12-14, T-004 |
 | Verification | Demonstration: question and answer speakers checked on screen by the user; a logged click sent label and description |
+
+### CTL-015 · `/speak` in Claude Code
+
+agent-aloud shall offer `/speak` in Claude Code with the actions of CTL-012 and `settings` (CTL-019),
+confirming by voice and starting no model turn; in the desktop app, which keeps the typed command in
+the chat, agent-aloud shall add no output of its own.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Same commands on every host; Claude Code's desktop app shows the typed line and passes it to the model, which a plugin can't prevent (T-010) |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: each action in the desktop app and the terminal; no reply starts |
+
+### CTL-016 · Speaker under replies in Claude Code
+
+Where the speaker under replies is on, agent-aloud shall show a speaker under each reply block in
+Claude Code (in the desktop app only while the pointer is over the reply) that reads that block,
+shows while it is reading, and stops on a second click.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The user keeps it next to the app's own "Read aloud": local voice, and updates in the secondary voice; hover keeps the reply clean |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: hover, read and stop in the desktop app; read in the terminal |
+
+### CTL-017 · Read aloud from the right-click menu
+
+agent-aloud shall add "Read aloud" to the Claude Code desktop app's right-click menu on a reply,
+reading that reply, and on selected text, reading the selection.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Claude Code has no place for a speaker next to a selection; the right-click menu is where selection actions live |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: a reply and a selection read from the menu |
+
+### CTL-018 · Question speaker in Claude Code
+
+Where the speaker on question answers is on, agent-aloud shall show a speaker above Claude Code's
+question dialog that reads the question as in READ-025 and stops on a second click.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Claude Code has no place on the question's answer rows; above the dialog is the closest |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: the speaker above a question in the desktop app and the terminal |
+
+### CTL-019 · Speech settings in Claude Code
+
+When the user runs `/speak settings` in Claude Code, agent-aloud shall open a Speech pane with the
+settings of SET-001 (without the header speaker), SET-008, SET-009, SET-010, SET-011 and SET-013.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Claude Code has no settings page for plugins; a pane is the place a plugin can show controls |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: each setting changed in the pane applies to the next reading |

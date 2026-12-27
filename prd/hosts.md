@@ -29,7 +29,7 @@ agent-aloud shall support Claude Code.
 | Priority | Should |
 | Status | Approved |
 | Source | User, 2026-12-14 |
-| Verification | Demonstration: to be defined when the port is planned |
+| Verification | Demonstration: automatic reading, `/speak` and the reply speaker in the desktop app's Code tab and in the terminal (HOST-007) |
 
 ### HOST-003 · Codex
 
@@ -79,3 +79,16 @@ agent-aloud shall be public on GitHub under the MIT license.
 | Status | Approved |
 | Source | User, 2026-12-14 |
 | Verification | Inspection: LICENSE and a public repository with the code pushed |
+
+### HOST-007 · Claude Code version and sessions
+
+agent-aloud shall support Claude Code 2.1.345 or later in local sessions of the Claude desktop app's
+Code tab and in the terminal.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The mod API it uses was checked on 2.1.345 (desktop) and 2.1.347 (terminal); cloud, SSH and WSL sessions don't run a mod installed on this machine |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: claude-desktop 19.9903.1 with Claude Code 2.1.345, and the terminal on 2.1.347 |
