@@ -70,8 +70,8 @@ AI tools are welcome.
 - **Say so in the pull request description:** which tool you used and what it did.
 - **A person stays in the loop.** Pull requests opened by an agent on its own, without a person who
   reviewed and tested the change, are closed.
-- **Keep commits free of AI traces:** no `Co-Authored-By` lines for AI tools, no "Generated with" lines.
-  Disclosure goes in the pull request description.
+- **Disclose it there, not in commits:** no `Co-Authored-By` lines for AI tools, no "Generated with" lines. The
+  maintainer's own use is stated in the [README](README.md#contributing).
 
 Pull requests that don't follow this may be closed without review.
 

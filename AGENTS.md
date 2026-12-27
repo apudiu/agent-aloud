@@ -45,8 +45,8 @@ Reads coding agents' replies aloud with a local Piper voice. OpenCode and Claude
 ## Never
 
 - Commit, push, tag or release unless the user asks in that message.
-- Leave AI-tool traces: no Co-Authored-By agent trailers, "Generated with" lines, or model or agent
-  names in commits, code or docs (`CLAUDE.md` as a filename is fine).
+- Put AI credits in commits, code or docs: no Co-Authored-By agent trailers, "Generated with" lines, or model
+  names. AI use is disclosed in the README and, by contributors, in the pull request description.
 - Decide for the user: ask about every choice that shapes behavior, settings, copy, names or scope.
 - Write implementation code (`packages/**`, `tools/**`) before its task file is `in progress` with a
   dashboard row. Docs, prd/, ADRs, memory and tasks are exempt.

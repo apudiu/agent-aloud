@@ -287,10 +287,16 @@ Last checked 2026-12-27 (v0.5.6):
 Contributions are welcome, including AI-assisted ones: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
+agent-aloud is built with AI coding agents; the maintainer directs, tests and answers for every change.
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The built plugins include code from other MIT-licensed projects: see the notices for
+[Claude Code](packages/claude-code/LICENSE.third-party.md) and [OpenCode](packages/opencode/LICENSE.third-party.md).
+
+agent-aloud is an independent project, not affiliated with or endorsed by Anthropic, OpenCode or Piper. Their names
+belong to their owners.
