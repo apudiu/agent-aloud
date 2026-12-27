@@ -1,5 +1,8 @@
 node_modules/
 dist/
+# Installs from GitHub have no build step
+!packages/claude-code/dist/
+!packages/opencode/dist/
 *.log
 
 # Machine-local: never commit
@@ -9,3 +12,7 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Written by Claude Code when it loads the mod
+packages/claude-code/.claude-plugin/types/
+packages/claude-code/tsconfig.json

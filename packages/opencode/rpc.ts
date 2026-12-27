@@ -3,7 +3,7 @@ import { Rpc } from "@opencode/plugin/rpc"
 
 const state = {
   type: "object",
-  properties: { speaking: { type: "boolean" }, sessionID: { type: "string" } },
+  properties: { speaking: { type: "boolean" }, sessionID: { type: "string" }, key: { type: "string" } },
   required: ["speaking"],
   additionalProperties: false,
 } as const
@@ -14,6 +14,8 @@ export interface SpeakState {
   speaking: boolean
   // The session whose reply is playing; absent for confirmations without one.
   sessionID?: string
+  // The `key` the reading was asked for with, so the speaker button that started it pulses.
+  key?: string
 }
 
 export const Speak = Rpc.define({
@@ -21,12 +23,43 @@ export const Speak = Rpc.define({
   methods: {
     status: { input: empty, output: state },
     stop: { input: empty, output: empty },
-    // Speaks text the user picked, such as a selection in the timeline.
+    // Speaks text the user picked, such as a selection in the timeline. `key` comes back in the state;
+    // `partID` names the reply part it comes from, so an update keeps its voice.
     say: {
       input: {
         type: "object",
-        properties: { text: { type: "string" }, sessionID: { type: "string" } },
+        properties: {
+          text: { type: "string" },
+          sessionID: { type: "string" },
+          key: { type: "string" },
+          partID: { type: "string" },
+        },
         required: ["text"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
+    // A question shown in the desktop app's question box, with all its answers: one the user moved
+    // to (read where automatic reading is on), or one the question speaker asked for (`asked`).
+    question: {
+      input: {
+        type: "object",
+        properties: {
+          question: { type: "string" },
+          answers: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { label: { type: "string" }, description: { type: "string" } },
+              required: ["label"],
+              additionalProperties: false,
+            },
+          },
+          sessionID: { type: "string" },
+          key: { type: "string" },
+          asked: { type: "boolean" },
+        },
+        required: ["question", "answers"],
         additionalProperties: false,
       },
       output: empty,
@@ -119,17 +152,91 @@ export const Speak = Rpc.define({
           finishParagraph: { type: "boolean" },
           speed: { type: "number" },
           voice: { type: "string" },
+          secondaryVoice: { type: "string" },
+          secondarySpeed: { type: "number" },
           selectionButton: { type: "boolean" },
           replyButton: { type: "boolean" },
+          answerButton: { type: "boolean" },
         },
         additionalProperties: false,
       },
+    },
+    // The voices installed in the voices folder (shown with ~), for the Speech page.
+    voices: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { voices: { type: "array", items: { type: "string" } }, voicesDir: { type: "string" } },
+        required: ["voices", "voicesDir"],
+        additionalProperties: false,
+      },
+    },
+    // The primary voice (READ-012); only installed voices are saved.
+    voice: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { voice: { type: "string" } },
+        required: ["voice"],
+        additionalProperties: false,
+      },
+    },
+    setVoice: {
+      input: {
+        type: "object",
+        properties: { voice: { type: "string" } },
+        required: ["voice"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
+    // The voice for updates (READ-026); "" means the same as primary.
+    secondaryVoice: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { secondaryVoice: { type: "string" } },
+        required: ["secondaryVoice"],
+        additionalProperties: false,
+      },
+    },
+    setSecondaryVoice: {
+      input: {
+        type: "object",
+        properties: { secondaryVoice: { type: "string" } },
+        required: ["secondaryVoice"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
+    // The updates' speed preset (READ-031); 0 means the same as the primary speed.
+    secondarySpeed: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { secondarySpeed: { type: "number" } },
+        required: ["secondarySpeed"],
+        additionalProperties: false,
+      },
+    },
+    setSecondarySpeed: {
+      input: {
+        type: "object",
+        properties: { secondarySpeed: { type: "number" } },
+        required: ["secondarySpeed"],
+        additionalProperties: false,
+      },
+      output: empty,
     },
     // Each desktop window reports the sessions it has open, so automatic reading can skip background ones.
     openSessions: {
       input: {
         type: "object",
-        properties: { window: { type: "string" }, ids: { type: "array", items: { type: "string" } } },
+        properties: {
+          window: { type: "string" },
+          ids: { type: "array", items: { type: "string" } },
+          closed: { type: "boolean" },
+        },
         required: ["window", "ids"],
         additionalProperties: false,
       },
@@ -153,8 +260,48 @@ export const Speak = Rpc.define({
       },
       output: empty,
     },
+    // Say "<session> has a question." for questions in sessions that aren't read automatically.
+    announceQuestions: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { announceQuestions: { type: "boolean" } },
+        required: ["announceQuestions"],
+        additionalProperties: false,
+      },
+    },
+    setAnnounceQuestions: {
+      input: {
+        type: "object",
+        properties: { announceQuestions: { type: "boolean" } },
+        required: ["announceQuestions"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
+    // Read a message while it is written (READ-042).
+    streaming: {
+      input: empty,
+      output: {
+        type: "object",
+        properties: { streaming: { type: "boolean" } },
+        required: ["streaming"],
+        additionalProperties: false,
+      },
+    },
+    setStreaming: {
+      input: {
+        type: "object",
+        properties: { streaming: { type: "boolean" } },
+        required: ["streaming"],
+        additionalProperties: false,
+      },
+      output: empty,
+    },
   },
   events: {
     changed: { schema: state },
+    // `/speak reset` ran: the desktop app switches its speaker buttons back on and reloads the Settings page.
+    reset: { schema: empty },
   },
 })

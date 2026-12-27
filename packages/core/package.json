@@ -1,0 +1,17 @@
+{
+  "name": "agent-aloud-core",
+  "version": "0.5.6",
+  "description": "Speech, settings and text clean-up shared by agent-aloud's hosts",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "jsonc-parser": "3.3.1"
+  }
+}

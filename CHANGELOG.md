@@ -6,16 +6,35 @@ All notable changes to agent-aloud. The format follows
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-27
+
+First release: hear replies from OpenCode (desktop app and terminal) and Claude Code (terminal) read aloud
+with a local Piper voice. Linux only.
+
 ### Added
 
-- OpenCode plugin (`packages/opencode`): reads replies aloud with a local Piper voice.
-- Automatic reading per project, in three modes: first paragraph, full final reply, every message as
-  it's written.
-- Speaker buttons in the session header, next to Copy under each reply, and next to Quote on a text
-  selection; palette commands to read the last reply or the selection.
+- One-line install from GitHub for both apps, with nothing to build (README, Install).
+- Automatic reading, turned on per project with `/speak on`, in three modes: first paragraph, full final
+  reply, or every message as it's written.
+- Long replies start sounding while they are still being written, from their second paragraph on ("Streaming
+  read", on by default).
+- One voice at a time across every app, session and project: a small background program plays all readings,
+  starts by itself and leaves after 10 idle minutes.
+- Updates that Claude Code marks "summary" are read like any other.
+- Questions the agent asks are read aloud with their recommended answers. Questions in sessions you aren't
+  viewing, and from subagents, are announced as "<session> has a question."
+- An optional secondary voice, with its own speed, for the agent's progress updates.
 - Speed presets from 1x to 4x.
 - Choice of what stops a reading (a new message, your prompt, both or never), and whether a new message
   waits for the current paragraph.
-- Only the session on screen reads automatically.
+- Shared settings in `~/.config/agent-aloud/settings.json`; `/speak reset` puts them back to their defaults.
 - Per-project overrides in a commented `.speak.jsonc`, created with `/speak init`.
-- Settings > Speech page in the OpenCode desktop app.
+- OpenCode: speaker buttons in the session header, under each reply, on a text selection and on questions;
+  palette commands to read the last reply or the selection; a Settings > Speech page. Only the session on
+  screen reads automatically.
+- Claude Code: `/speak`, a settings pane (`/speak settings`) and, in fullscreen mode, a speaker under each
+  reply and above questions, and `/speak selection` to read the text you selected. With several tabs open, only the one you used last is read; closing a tab stops
+  its reading.
+
+[Unreleased]: https://github.com/apudiu/agent-aloud/compare/v0.5.6...HEAD
+[0.5.6]: https://github.com/apudiu/agent-aloud/releases/tag/v0.5.6

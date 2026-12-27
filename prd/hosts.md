@@ -29,7 +29,7 @@ agent-aloud shall support Claude Code.
 | Priority | Should |
 | Status | Approved |
 | Source | User, 2026-12-14 |
-| Verification | Demonstration: to be defined when the port is planned |
+| Verification | Demonstration: automatic reading, `/speak` and the reply speaker in the desktop app's Code tab and in the terminal (HOST-007) |
 
 ### HOST-003 · Codex
 
@@ -79,3 +79,54 @@ agent-aloud shall be public on GitHub under the MIT license.
 | Status | Approved |
 | Source | User, 2026-12-14 |
 | Verification | Inspection: LICENSE and a public repository with the code pushed |
+
+### HOST-007 · Claude Code version and sessions
+
+agent-aloud shall support Claude Code 2.1.345 or later in local sessions of the Claude desktop app's
+Code tab and in the terminal.
+
+| Attribute | Value |
+|---|---|
+| Rationale | The mod API it uses was checked on 2.1.345 (desktop) and 2.1.347 (terminal); cloud, SSH and WSL sessions don't run a mod installed on this machine |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-15, T-010 |
+| Verification | Demonstration: claude-desktop 19.9903.1 with Claude Code 2.1.345, and the terminal on 2.1.347 |
+
+### HOST-008 · Bun missing in Claude Code
+
+If Bun isn't installed, then agent-aloud shall say so in a short message on screen in Claude Code.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Bun runs the speech daemon, and without it nothing is read |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-012 |
+| Verification | Demonstration: a session started without Bun shows the message |
+
+### HOST-009 · Install as a Claude Code plugin
+
+agent-aloud shall be installable in Claude Code from its GitHub repository with one `/plugin install` command,
+with no settings to edit and nothing to build.
+
+| Attribute | Value |
+|---|---|
+| Rationale | It's how other Claude Code plugins are installed, updated and removed |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-013 |
+| Verification | Test: the committed daemon matches the source; demonstration: an install from the repository reads a reply |
+
+### HOST-010 · Install as an OpenCode plugin
+
+agent-aloud shall be installable in OpenCode from its GitHub repository with one `opencode plugin add` command,
+with no clone, build or settings to edit.
+
+| Attribute | Value |
+|---|---|
+| Rationale | People should be able to install it without a development setup |
+| Priority | Must |
+| Status | Verified |
+| Source | User, 2026-12-27, T-014 |
+| Verification | Test: the committed build matches the source; demonstration: an install from the repository reads a reply |

@@ -15,6 +15,7 @@ welcome.
 
 ## Before you start
 
+- **Branch from `main` and open pull requests against `main`** (the default branch).
 - **Bug fixes and docs:** open a pull request directly.
 - **New features, settings, commands or behavior changes:** open an issue first. What agent-aloud does is
   decided in [`prd/`](prd/README.md), and the maintainer agrees on it before code is written.
@@ -35,9 +36,9 @@ Follow [Install](README.md#install) in the README, pointing OpenCode at your clo
 | Lint | `bun run lint` |
 
 - Bun only: don't use npm, pnpm or yarn. Pin new dependencies to an exact version.
-- OpenCode reloads the server part (`packages/opencode/index.ts`) on save; rebuild after editing the
-  desktop part (`packages/opencode/src/gui.tsx`).
-- To test without sound, point `piper` in `~/.config/opencode/speak.json` at a stand-in script that
+- Both plugins run their built files. After a change, run `bun run build` and commit the `dist` folders with it;
+  a test compares them with the source.
+- To test without sound, point `piper` in `~/.config/agent-aloud/settings.json` at a stand-in script that
   prints silence.
 
 ## Make a change
