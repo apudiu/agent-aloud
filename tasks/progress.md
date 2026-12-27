@@ -21,7 +21,8 @@ Replace-only snapshot, at most 8 bullets.
 - Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
   fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
 - Both plugins install from GitHub with one line, running committed builds.
-- Next: release v0.5.0, then the Claude Code desktop extras; Codex later.
+- Release v0.5.0 is on hold until the user says so. Next: the Claude Code
+  desktop extras; Codex later.
 
 ## Active tasks
 

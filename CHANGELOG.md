@@ -6,44 +6,32 @@ All notable changes to agent-aloud. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+First release: hear replies from OpenCode (desktop app and terminal) and Claude Code (terminal) read aloud
+with a local Piper voice. Linux only.
+
 ### Added
 
-- OpenCode plugin (`packages/opencode`): reads replies aloud with a local Piper voice.
-- Automatic reading per project, in three modes: first paragraph, full final reply, every message as
-  it's written.
-- Speaker buttons in the session header, next to Copy under each reply, and next to Quote on a text
-  selection; palette commands to read the last reply or the selection.
+- One-line install from GitHub for both apps, with nothing to build (README, Install).
+- Automatic reading, turned on per project with `/speak on`, in three modes: first paragraph, full final
+  reply, or every message as it's written.
+- One voice at a time across every app, session and project: a small background program plays all readings,
+  starts by itself and leaves after 10 idle minutes.
+- Questions the agent asks are read aloud with their recommended answers. Questions in sessions you aren't
+  viewing, and from subagents, are announced as "<session> has a question."
+- An optional secondary voice, with its own speed, for the agent's progress updates.
 - Speed presets from 1x to 4x.
 - Choice of what stops a reading (a new message, your prompt, both or never), and whether a new message
   waits for the current paragraph.
-- Only the session on screen reads automatically.
+- Shared settings in `~/.config/agent-aloud/settings.json`; `/speak reset` puts them back to their defaults.
 - Per-project overrides in a commented `.speak.jsonc`, created with `/speak init`.
-- `/speak reset` puts the settings back to their defaults.
-- Settings > Speech page in the OpenCode desktop app. Out of the box it reads every message as it's
-  written, at 1.4x, and a new model message cuts in at once.
-- Questions the agent asks are read aloud with their recommended answers, each one as you reach it, and
-  the question and each answer have a speaker button. Questions in sessions you aren't viewing, and from subagents, are announced as
-  "<session> has a question."
-- An optional secondary voice reads the agent's progress updates, so they sound different from the
-  final reply, at its own speed if you like. Both voices can be picked on Settings > Speech, which also
-  shows where to get more voices.
-- Claude Code in the terminal (`packages/claude-code`): reads replies and questions as in OpenCode, with
-  `/speak`, a settings pane (`/speak settings`) and, in fullscreen mode, a speaker under each reply and above
-  questions. With several tabs open, only the one you used last is read; closing a tab stops its reading.
-  Install it with `/plugin install agent-aloud --marketplace apudiu/agent-aloud`.
-- One-line install for OpenCode with `opencode plugin add`: no clone, no build, and Bun is no longer needed there.
-- One voice at a time across every agent tool, session and project: a small background program plays all
-  readings, starts by itself and leaves after 10 idle minutes.
+- OpenCode: speaker buttons in the session header, under each reply, on a text selection and on questions;
+  palette commands to read the last reply or the selection; a Settings > Speech page. Only the session on
+  screen reads automatically.
+- Claude Code: `/speak`, a settings pane (`/speak settings`) and, in fullscreen mode, a speaker under each
+  reply and above questions. With several tabs open, only the one you used last is read; closing a tab stops
+  its reading.
 
-### Changed
-
-- App settings moved to `~/.config/agent-aloud/settings.json`, shared by every agent tool; your OpenCode
-  settings are copied there once. After updating, run `bun install` and `bun run build`, then quit
-  OpenCode, stop its background service and open it again (README, Install).
-- Quitting the OpenCode desktop app ends its reading within a second.
-- Stop also drops messages waiting in other agent tools.
-
-### Fixed
-
-- A settings file that can't be parsed is no longer replaced with the defaults.
-- The speaker no longer keeps pulsing after Stop in the pause between two messages.
+[Unreleased]: https://github.com/apudiu/agent-aloud/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/apudiu/agent-aloud/releases/tag/v0.5.0

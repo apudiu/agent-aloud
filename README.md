@@ -107,9 +107,9 @@ claude plugin marketplace remove agent-aloud
 
 3. In a session, run `/speak on` to turn reading on for that project.
 
-OpenCode checks for updates when it starts and once a day, and installs them; `opencode-cli plugin update` does it
-now. To remove it, use the command in
-step 1 with `remove` in place of `add`, then do step 2 again.
+OpenCode checks for updates when it starts and once a day, and installs them;
+`opencode-cli plugin update` does it now. To remove it, use the command in step 1 with `remove` in place of `add`,
+then do step 2 again.
 
 ### The latest unreleased version
 
@@ -183,7 +183,10 @@ speaker on text selection:
 | Read aloud | Every message as it's written, full final reply, or first paragraph of the final reply | Every message |
 | Stop reading when | A new model message, a new message or your prompt, your prompt, or never | A new model message |
 | Finish the paragraph first | On: finish the current paragraph before a new message; off: stop at once | Off |
-| Speed | 1x to 4x presets | 1.4x |
+| Primary voice | Any installed Piper voice | `en_US-amy-medium` |
+| Primary voice speed | 1x to 4x presets | 1.4x |
+| Secondary voice | Reads progress updates: same as primary, or any other installed voice | Same as primary |
+| Secondary voice speed | Same as primary, or 1x to 4x presets | Same as primary |
 | Speaker on text selection | Show the speaker next to Quote | On |
 | Only the session you're viewing | On: other tabs and background sessions stay silent | On |
 | Announce questions in other sessions | Say "<session> has a question." for sessions that aren't read, and subagents | On |
@@ -223,11 +226,11 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here
 (and update the "tested with" badge at the top).
 
-Last checked 2026-12-14 (v0.5.0):
+Last checked 2026-12-27 (v0.5.0):
 
 | Component | Version |
 | --- | --- |
-| OS | Ubuntu 26.04.1 LTS, kernel 7.0.0-48-generic, GNOME on Wayland |
+| OS | Ubuntu 26.04.1 LTS, kernel 7.0.0-56-generic, GNOME on Wayland |
 | Audio | PipeWire 1.6.2 (`pw-play`) |
 | OpenCode | Desktop app and CLI 2.5.1 (Electron 44.9.1) |
 | Claude Code | 2.1.358, in the terminal |
@@ -249,6 +252,7 @@ Last checked 2026-12-14 (v0.5.0):
   English label.
 - Speed presets were timed for the Amy voice; other voices may run slightly faster or slower.
 - In Claude Code, only the first question of a set is read; it doesn't say when you move to the next.
+- Not tested in Claude Code yet: background sessions, `/resume`, and prompts sent from your phone.
 - Linux only for now (`pw-play`).
 
 ## Contributing
