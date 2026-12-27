@@ -584,3 +584,16 @@ reads any other message; what Claude Code doesn't show as a message, agent-aloud
 | Status | Verified |
 | Source | User, 2026-12-27, T-016 |
 | Verification | Test: a drawn summary is reported once, thinking that isn't drawn never; demonstration: such an update is heard |
+
+### READ-044 · OpenCode without its desktop app
+
+While "only the session you're viewing" is on and no OpenCode desktop window is open, agent-aloud shall read
+automatically, of all OpenCode sessions, only the top-level one that got the last prompt.
+
+| Attribute | Value |
+|---|---|
+| Rationale | Only the desktop app reports the session on screen (READ-005), so OpenCode in the terminal read nothing with the default settings |
+| Priority | Must |
+| Status | Implemented |
+| Source | User, 2026-12-27, T-017 |
+| Verification | Test: with no window, only the last prompted session is read; with a window open, on a session or on none, only what it shows; demonstration: OpenCode in the terminal |

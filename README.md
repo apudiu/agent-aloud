@@ -237,9 +237,9 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 - **A message is cut off when the next one arrives**, also by one from the other app. To hear more of it, turn on
   "Finish the paragraph first" or change "Stop reading when".
 - **The voice goes on after you send a prompt.** By default only a new message stops it; change "Stop reading when".
-- **A session is silent though reading is on.** Only the OpenCode session on screen in the desktop app and the
-  Claude Code tab you used last are read. OpenCode in the terminal can't tell which session is on screen, so it
-  stays silent. Turn off "Only the session you're viewing" to hear them all.
+- **A session is silent though reading is on.** Only one session per app is read: in OpenCode the one on screen in
+  the desktop app or, with that app closed, the one you prompted last; in Claude Code the tab you used last. Turn
+  off "Only the session you're viewing" to hear them all.
 - **You hear "<session> has a question." but not the question.** It was asked in a session you aren't viewing, or
   by a subagent.
 - **Parts of a reply are skipped.** Code and tables aren't read, and a web address is read as "a link".
@@ -253,7 +253,7 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 The exact setup it's known to work on. Other versions may work too; when you confirm one, add it here
 (and update its "tested with" badge at the top).
 
-Last checked 2026-12-27 (v0.5.5):
+Last checked 2026-12-27 (v0.5.6):
 
 | Component | Version |
 | --- | --- |

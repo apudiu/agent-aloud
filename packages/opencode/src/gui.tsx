@@ -555,13 +555,13 @@ export default Plugin.define({
     }
 
     // Tell the server which session this window is showing: on every change, every minute (it treats a
-    // window silent for two minutes as closed), and an empty list when the window goes away. Sessions in
+    // window silent for two minutes as closed), an empty list for none, and that it closed when it goes away. Sessions in
     // other tabs count as background and stay silent.
     const windowID = crypto.randomUUID()
-    const report = (ids: string[]) =>
+    const report = (ids: string[], closed = false) =>
       void ctx.client
         .rpc(Speak)
-        .openSessions({ window: windowID, ids }, anyLocation())
+        .openSessions({ window: windowID, ids, ...(closed ? { closed } : {}) }, anyLocation())
         .catch(() => {})
     const openIDs = () => {
       const current = ctx.sessions.current()
@@ -574,9 +574,9 @@ export default Plugin.define({
     }, 60_000)
     ctx.signal.addEventListener("abort", () => {
       clearInterval(heartbeat)
-      report([])
+      report([], true)
     })
-    window.addEventListener("beforeunload", () => report([]), { signal: ctx.signal })
+    window.addEventListener("beforeunload", () => report([], true), { signal: ctx.signal })
 
     const SpeechSettings = () => {
       // Each value is read from the server on open and again after `/speak reset`.

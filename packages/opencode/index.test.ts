@@ -317,6 +317,7 @@ describe("question playback", () => {
     await rpc.stop()
     writeSettings()
     await rpc.openSessions({ window: "w1", ids: ["ses_view"] })
+    await rpc.openSessions({ window: "w2", ids: [], closed: true })
     context = []
     lookup = 0
     spoken.length = 0
@@ -355,6 +356,34 @@ describe("question playback", () => {
   test("a subagent's question is announced with its top-level session's title", async () => {
     await ask("frm_e", "ses_sub")
     expect(spoken).toEqual(["Viewed work has a question."])
+  })
+
+  // READ-044
+  test("with no window open, only the session prompted last is read", async () => {
+    const write = (sessionID: string, text: string) =>
+      push("session.text.ended", { sessionID, assistantMessageID: `msg_${text}`, ordinal: 0, text })
+    const prompt = (sessionID: string) => push("session.execution.started", { sessionID })
+    // Prompted with the app open: it must not speak once the app is closed.
+    await prompt("ses_back")
+    await rpc.openSessions({ window: "w1", ids: [], closed: true })
+    await write("ses_back", "Behind the app.")
+    expect(spoken).toEqual([])
+    await prompt("ses_view")
+    // A subagent's turn is no prompt of the user's.
+    await prompt("ses_sub")
+    await write("ses_view", "One.")
+    await write("ses_back", "Two.")
+    expect(spoken).toEqual(["One."])
+    await rpc.stop()
+    await prompt("ses_back")
+    await write("ses_view", "Three.")
+    await write("ses_back", "Four.")
+    expect(spoken).toEqual(["One.", "Four."])
+    await rpc.stop()
+    // A window without a session is open all the same.
+    await rpc.openSessions({ window: "w1", ids: [] })
+    await write("ses_back", "Five.")
+    expect(spoken).toEqual(["One.", "Four."])
   })
 
   // READ-020 to READ-023, READ-005, READ-017

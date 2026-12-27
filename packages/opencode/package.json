@@ -1,6 +1,6 @@
 {
   "name": "agent-aloud-opencode",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Reads OpenCode replies aloud with Piper",
   "private": true,
   "license": "MIT",

@@ -1825,7 +1825,11 @@ var Speak = define({
     openSessions: {
       input: {
         type: "object",
-        properties: { window: { type: "string" }, ids: { type: "array", items: { type: "string" } } },
+        properties: {
+          window: { type: "string" },
+          ids: { type: "array", items: { type: "string" } },
+          closed: { type: "boolean" }
+        },
         required: ["window", "ids"],
         additionalProperties: false
       },
@@ -1947,15 +1951,17 @@ function speaker() {
   });
 }
 var WINDOW_STALE_MS = 120000;
-function openInApp(sessionID) {
+function hasWindow() {
   const now = Date.now();
-  for (const [id, window] of shared.windows) {
-    if (now - window.at > WINDOW_STALE_MS)
+  for (const [id, { at }] of shared.windows)
+    if (now - at > WINDOW_STALE_MS)
       shared.windows.delete(id);
-    else if (window.ids.includes(sessionID))
-      return true;
-  }
-  return false;
+  return shared.windows.size > 0;
+}
+function isViewed(sessionID) {
+  if (!hasWindow())
+    return shared.prompted === sessionID;
+  return [...shared.windows.values()].some(({ ids }) => ids.includes(sessionID));
 }
 function send(name, data) {
   for (const emit of shared.senders) {
@@ -2247,11 +2253,11 @@ var index_default = {
         return {};
       }),
       openSessions: async (input) => {
-        const { window, ids } = input;
-        if (ids.length)
-          shared.windows.set(window, { ids, at: Date.now() });
-        else
+        const { window, ids, closed } = input;
+        if (closed)
           shared.windows.delete(window);
+        else
+          shared.windows.set(window, { ids, at: Date.now() });
         return {};
       },
       voices: async () => ({ voices: installedVoices(), voicesDir: readConfig().voicesDir.replace(homedir2(), "~") }),
@@ -2369,7 +2375,7 @@ var index_default = {
             const now = effective2();
             if (!now.enabled || now.mode !== "all" || !now.streaming)
               continue;
-            if (now.openOnly && !openInApp(sessionID))
+            if (now.openOnly && !isViewed(sessionID))
               continue;
             if (!await ownsSession(sessionID) || shared.written.has(key))
               continue;
@@ -2429,6 +2435,8 @@ var index_default = {
             if (event.type !== "session.execution.succeeded")
               continue;
           }
+          if (event.type === "session.execution.started" && !hasWindow() && await ownsSession(data.sessionID))
+            shared.prompted = data.sessionID;
           const { enabled, mode, byModel, byUser, finishParagraph, openOnly, announceQuestions, sound, secondary } = effective2();
           if (!enabled)
             continue;
@@ -2449,7 +2457,7 @@ var index_default = {
               continue;
             shared.openForms.set(form.sessionID, form.id);
             shared.openForms.set(top.id, form.id);
-            if (!session.parentID && (!openOnly || openInApp(top.id)))
+            if (!session.parentID && (!openOnly || isViewed(top.id)))
               read({ text: question, sound, sessionID: top.id, questionID: form.id });
             else if (announceQuestions)
               speaker().enqueue({ text: announcement(top.title), sound, sessionID: top.id, questionID: form.id });
@@ -2460,7 +2468,7 @@ var index_default = {
           if (event.type === "session.execution.succeeded" && mode === "all")
             continue;
           const { sessionID } = event.data;
-          if (openOnly && !openInApp(sessionID))
+          if (openOnly && !isViewed(sessionID))
             continue;
           if (!await ownsSession(sessionID))
             continue;

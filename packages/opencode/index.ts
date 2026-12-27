@@ -40,8 +40,10 @@ interface Shared {
   speaker?: Speaker & { close?(): void }
   // Core's version that speaker is of.
   speakerVersion?: number
-  // The session each desktop window shows, with when the window last reported it.
+  // The session each desktop window shows, if any, with when the window last reported it.
   windows: Map<string, { ids: string[]; at: number }>
+  // The session that got the last prompt while no window was open (READ-044).
+  prompted?: string
   // Questions answered or dismissed; their readings are skipped if they haven't started (READ-016).
   closedForms: Set<string>
   // The question set open in each session (the asking one and its top-level one), so a later question
@@ -119,13 +121,16 @@ function speaker(): Speaker {
 // Windows report every minute; one silent for two is treated as closed (crashed or killed).
 const WINDOW_STALE_MS = 120_000
 
-function openInApp(sessionID: string): boolean {
+function hasWindow(): boolean {
   const now = Date.now()
-  for (const [id, window] of shared.windows) {
-    if (now - window.at > WINDOW_STALE_MS) shared.windows.delete(id)
-    else if (window.ids.includes(sessionID)) return true
-  }
-  return false
+  for (const [id, { at }] of shared.windows) if (now - at > WINDOW_STALE_MS) shared.windows.delete(id)
+  return shared.windows.size > 0
+}
+
+// On screen in the desktop app or, with no window open, as in the terminal, the one last prompted.
+function isViewed(sessionID: string): boolean {
+  if (!hasWindow()) return shared.prompted === sessionID
+  return [...shared.windows.values()].some(({ ids }) => ids.includes(sessionID))
 }
 
 // One event is enough: desktop clients receive RPC events from every location.
@@ -507,9 +512,10 @@ export default {
         return {}
       }),
       openSessions: async (input: unknown) => {
-        const { window, ids } = input as { window: string; ids: string[] }
-        if (ids.length) shared.windows.set(window, { ids, at: Date.now() })
-        else shared.windows.delete(window)
+        const { window, ids, closed } = input as { window: string; ids: string[]; closed?: boolean }
+        // One that shows no session is open all the same.
+        if (closed) shared.windows.delete(window)
+        else shared.windows.set(window, { ids, at: Date.now() })
         return {}
       },
       // The Speech page's voice rows (SET-010, SET-011): app values, voices checked on the server.
@@ -626,7 +632,7 @@ export default {
             const { sessionID, assistantMessageID: messageID } = data
             const now = effective()
             if (!now.enabled || now.mode !== "all" || !now.streaming) continue
-            if (now.openOnly && !openInApp(sessionID)) continue
+            if (now.openOnly && !isViewed(sessionID)) continue
             // Another instance may have begun or finished it during the lookup.
             if (!(await ownsSession(sessionID)) || shared.written.has(key)) continue
             // Older messages whose kind isn't known yet go first.
@@ -674,6 +680,10 @@ export default {
             for (const [key, { sessionID }] of drafts) if (sessionID === data.sessionID) drafts.delete(key)
             if (event.type !== "session.execution.succeeded") continue
           }
+          // In a project without reading too: the user has left the session before it. One sent with the app open
+          // doesn't count, or it would start to speak in the background once the app quits.
+          if (event.type === "session.execution.started" && !hasWindow() && (await ownsSession(data.sessionID)))
+            shared.prompted = data.sessionID
           const { enabled, mode, byModel, byUser, finishParagraph, openOnly, announceQuestions, sound, secondary } = effective()
           if (!enabled) continue
           const read = (reading: Reading) => (byModel ? speaker().cutIn(reading, finishParagraph) : speaker().enqueue(reading))
@@ -692,7 +702,7 @@ export default {
             shared.openForms.set(top.id, form.id)
             // Read in every mode, as a new model message (READ-024); a subagent's question, or one in a
             // session that isn't read automatically, is only announced, after the current reading (READ-017, READ-018).
-            if (!session.parentID && (!openOnly || openInApp(top.id)))
+            if (!session.parentID && (!openOnly || isViewed(top.id)))
               read({ text: question, sound, sessionID: top.id, questionID: form.id })
             else if (announceQuestions)
               speaker().enqueue({ text: announcement(top.title), sound, sessionID: top.id, questionID: form.id })
@@ -701,7 +711,7 @@ export default {
           if (event.type === "session.text.ended" && mode !== "all") continue
           if (event.type === "session.execution.succeeded" && mode === "all") continue
           const { sessionID } = event.data
-          if (openOnly && !openInApp(sessionID)) continue
+          if (openOnly && !isViewed(sessionID)) continue
           if (!(await ownsSession(sessionID))) continue
           if (shared.seen.has(event.id)) continue
           shared.seen.add(event.id)

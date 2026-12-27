@@ -232,7 +232,11 @@ export const Speak = Rpc.define({
     openSessions: {
       input: {
         type: "object",
-        properties: { window: { type: "string" }, ids: { type: "array", items: { type: "string" } } },
+        properties: {
+          window: { type: "string" },
+          ids: { type: "array", items: { type: "string" } },
+          closed: { type: "boolean" },
+        },
         required: ["window", "ids"],
         additionalProperties: false,
       },

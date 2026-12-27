@@ -11,21 +11,21 @@
     },
     "packages/claude-code": {
       "name": "agent-aloud-claude-code",
-      "version": "0.5.5",
+      "version": "0.5.6",
       "dependencies": {
         "agent-aloud-core": "workspace:*",
       },
     },
     "packages/core": {
       "name": "agent-aloud-core",
-      "version": "0.5.5",
+      "version": "0.5.6",
       "dependencies": {
         "jsonc-parser": "3.3.1",
       },
     },
     "packages/opencode": {
       "name": "agent-aloud-opencode",
-      "version": "0.5.5",
+      "version": "0.5.6",
       "devDependencies": {
         "@opencode/plugin": "2.5.1",
         "agent-aloud-core": "workspace:*",
