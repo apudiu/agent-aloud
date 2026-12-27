@@ -5,7 +5,7 @@ Where things stand and what's next. Rules: `AGENTS.md` → Tasks. Lint and next 
 
 _Last updated: 2026-12-27_
 
-Highest task ID: T-012 (bump it when you take an ID; the lint reads it)
+Highest task ID: T-013 (bump it when you take an ID; the lint reads it)
 
 ## Now
 
@@ -20,15 +20,17 @@ Replace-only snapshot, at most 8 bullets.
 - One speech daemon (`packages/core`, ADR 0010) plays for all hosts, one voice at a time.
 - Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
   fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
-- Next: the Claude Code desktop extras; Codex later.
+- Next: OpenCode one-line install, then the Claude Code desktop extras; Codex later.
 
 ## Active tasks
 
 | ID | Task | Status | Owner | File |
 |----|------|--------|-------|------|
+| T-013 | Install as a Claude Code plugin | in progress | @apudiu | [T-013-claude-code-install.md](./T-013-claude-code-install.md) |
 
 ## Planned (backlog, ordered)
 
+- [ ] OpenCode one-line install from GitHub (`opencode plugin add`); fails today on `workspace:*` and the unbuilt `dist`.
 - [ ] Claude Code desktop extras: right-click "Read aloud" (CTL-017), hover-only speaker (CTL-016).
 - [ ] Codex support (`packages/codex`).
 

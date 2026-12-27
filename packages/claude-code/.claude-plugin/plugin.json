@@ -2,6 +2,8 @@
   "name": "agent-aloud",
   "version": "0.5.0",
   "description": "Reads Claude Code replies aloud with a local Piper voice",
+  "author": { "name": "apudiu" },
+  "homepage": "https://github.com/apudiu/agent-aloud",
   "license": "MIT",
   "types": "./types/index.d.ts"
 }

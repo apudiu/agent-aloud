@@ -30,6 +30,7 @@ All notable changes to agent-aloud. The format follows
 - Claude Code in the terminal (`packages/claude-code`): reads replies and questions as in OpenCode, with
   `/speak`, a settings pane (`/speak settings`) and, in fullscreen mode, a speaker under each reply and above
   questions. With several tabs open, only the one you used last is read; closing a tab stops its reading.
+  Install it with `/plugin install agent-aloud --marketplace apudiu/agent-aloud`.
 - One voice at a time across every agent tool, session and project: a small background program plays all
   readings, starts by itself and leaves after 10 idle minutes.
 

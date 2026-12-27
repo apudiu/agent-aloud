@@ -20,7 +20,8 @@ The maintainer works on `dev`; a release moves `dev` to `main` and tags it there
    `[Unreleased]: https://github.com/apudiu/agent-aloud/compare/vX.Y.Z...HEAD` and
    `[X.Y.Z]: https://github.com/apudiu/agent-aloud/compare/vPREV...vX.Y.Z` (first release:
    `.../releases/tag/vX.Y.Z`).
-3. Set `"version": "X.Y.Z"` in the root `package.json` and in every `packages/*/package.json`.
+3. Set `"version": "X.Y.Z"` in the root `package.json` and in every `packages/*/package.json` and in
+   `packages/claude-code/.claude-plugin/plugin.json`: Claude Code updates installed copies only when it changes.
 4. Commit on `dev`: `chore(release): vX.Y.Z`, and push `dev`.
 5. Open a pull request `dev` → `main` titled `Release vX.Y.Z`; merge it once `check` passes (the
    maintainer bypasses the approval).

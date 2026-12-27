@@ -34,7 +34,8 @@ Reads coding agents' replies aloud with a local Piper voice. OpenCode and Claude
 
 - OpenCode reloads the server part when `index.ts` changes; rebuild after editing `src/gui.tsx`.
 - After a change in `packages/core`: raise `VERSION` in `src/protocol.ts` and in
-  `packages/claude-code/hooks/link.ts`, run `bun run build`, then quit
+  `packages/claude-code/hooks/link.ts`, run `bun run build` and commit
+  `packages/claude-code/dist` with it (installs from GitHub run it; a test compares them), then quit
   OpenCode, run `opencode-cli service stop` and open it again.
 - Test without sound: point `piper` in `~/.config/agent-aloud/settings.json` at a stand-in; tell the user
   before playing any test audio. Tests swap the home directory before core settings load: reading them can

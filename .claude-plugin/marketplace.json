@@ -1,0 +1,12 @@
+{
+  "name": "agent-aloud",
+  "description": "Hear your coding agent's replies read aloud with a local voice",
+  "owner": { "name": "apudiu" },
+  "plugins": [
+    {
+      "name": "agent-aloud",
+      "source": "./packages/claude-code",
+      "description": "Reads Claude Code replies and questions aloud with a local Piper voice. Needs Linux, Bun and Piper."
+    }
+  ]
+}

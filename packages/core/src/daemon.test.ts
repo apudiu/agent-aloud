@@ -33,8 +33,14 @@ with open(os.environ["HOME"] + "/sound.log", "a", buffering=1) as log:
 const cleanups: (() => void)[] = []
 const daemons = (dir: string) =>
   Bun.spawnSync(["pgrep", "-f", `daemon.ts ${dir}$`]).stdout.toString().split("\n").filter(Boolean).map(Number)
-  // flock's own command line names the daemon too; it isn't one.
-  .filter((pid) => !readFileSync(`/proc/${pid}/cmdline`, "utf8").startsWith("flock"))
+  // flock's own command line names the daemon too; it isn't one. Nor is a process that has just ended.
+  .filter((pid) => {
+    try {
+      return !readFileSync(`/proc/${pid}/cmdline`, "utf8").startsWith("flock")
+    } catch {
+      return false
+    }
+  })
 afterAll(() => {
   for (const cleanup of cleanups) cleanup()
   rmSync(root, { recursive: true, force: true })
@@ -111,6 +117,8 @@ test.concurrent("a daemon killed while reading: the next one's voice never overl
   const { speaker, states } = client("a")
   speaker.say(reading("Old ~1.5"))
   await until(() => heard().includes("Old ~1.5"))
+  // The sound can start before its state arrives here.
+  await until(() => speaker.state.speaking)
   process.kill(daemons(dir)[0]!, "SIGKILL")
   await until(() => !speaker.state.speaking)
   expect(states.at(-1)).toEqual({ speaking: false })

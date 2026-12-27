@@ -59,19 +59,41 @@ leave your machine.
 - Python 3 with `venv`, for Piper
 - `ffmpeg`, only for speeds above 2x
 - OpenCode 2.5.1 or later, or Claude Code 2.1.345 or later
-- [Bun](https://bun.sh), to build the plugins and, for Claude Code, to play the voice
+- [Bun](https://bun.sh), to build the OpenCode plugin and, for Claude Code, to play the voice
 
 ## Install
 
-1. Install Piper and a voice:
+Install Piper and a voice first, then agent-aloud in each app you use.
 
-   ```sh
-   python3 -m venv ~/.local/share/piper/venv
-   ~/.local/share/piper/venv/bin/pip install piper-tts==1.9.1
-   ~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-amy-medium
+### Piper and a voice
+
+```sh
+python3 -m venv ~/.local/share/piper/venv
+~/.local/share/piper/venv/bin/pip install piper-tts==1.9.1
+~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-amy-medium
+```
+
+### Claude Code
+
+1. Install [Bun](https://bun.sh). There is nothing to build.
+2. Type in Claude Code, and confirm when it asks:
+
+   ```text
+   /plugin install agent-aloud --marketplace apudiu/agent-aloud
    ```
 
-2. Build the plugins:
+3. Start a new session and run `/speak on` to turn reading on for that project.
+
+To update or remove it, in a shell:
+
+```sh
+claude plugin marketplace update agent-aloud && claude plugin update agent-aloud@agent-aloud
+claude plugin marketplace remove agent-aloud
+```
+
+### OpenCode
+
+1. Install [Bun](https://bun.sh), then download and build the plugin:
 
    ```sh
    git clone https://github.com/apudiu/agent-aloud.git
@@ -80,8 +102,7 @@ leave your machine.
    bun run build
    ```
 
-3. For Claude Code, see [Claude Code](#claude-code). For OpenCode, add it to
-   `~/.config/opencode/opencode.jsonc`, using the absolute path:
+2. Add it to `~/.config/opencode/opencode.jsonc`, using the absolute path:
 
    ```jsonc
    {
@@ -89,8 +110,7 @@ leave your machine.
    }
    ```
 
-   After updating agent-aloud, run `bun install` and `bun run build` again. Then quit OpenCode, stop its
-   background service, which goes on after the app quits, and open OpenCode again:
+3. Quit OpenCode, stop its background service, which goes on after the app quits, and open OpenCode again:
 
    ```sh
    /opt/OpenCode/resources/opencode-cli service stop
@@ -98,24 +118,8 @@ leave your machine.
 
 4. In a session, run `/speak on` to turn reading on for that project.
 
-### Claude Code
-
-Try it in one session:
-
-```sh
-claude --plugin-dir /path/to/agent-aloud/packages/claude-code
-```
-
-To load it in every session, name the folder in `~/.claude/settings.json`:
-
-```json
-{
-  "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/agent-aloud/packages/claude-code" }
-}
-```
-
-Then run `/speak on` in the project. After updating agent-aloud, run `bun install` and `bun run build` again and
-start new sessions.
+To update, run `git pull`, `bun install` and `bun run build` in that folder, then do step 3 again. To remove it,
+take the line out of `opencode.jsonc`, do step 3 again and delete the folder.
 
 ## Usage
 

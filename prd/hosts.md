@@ -104,3 +104,16 @@ If Bun isn't installed, then agent-aloud shall say so in a short message on scre
 | Status | Implemented |
 | Source | User, 2026-12-27, T-012 |
 | Verification | Demonstration: a session started without Bun shows the message |
+
+### HOST-009 · Install as a Claude Code plugin
+
+agent-aloud shall be installable in Claude Code from its GitHub repository with one `/plugin install` command,
+with no settings to edit and nothing to build.
+
+| Attribute | Value |
+|---|---|
+| Rationale | It's how other Claude Code plugins are installed, updated and removed |
+| Priority | Must |
+| Status | Approved |
+| Source | User, 2026-12-27, T-013 |
+| Verification | Test: the committed daemon matches the source; demonstration: an install from the repository reads a reply |

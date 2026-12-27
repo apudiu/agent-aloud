@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# Installs from GitHub have no build step
+!packages/claude-code/dist/
 *.log
 
 # Machine-local: never commit
