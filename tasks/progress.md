@@ -16,13 +16,12 @@ Replace-only snapshot, at most 8 bullets.
   question readouts and announcements, `/speak reset`, a secondary voice and speed for updates.
 - Work on `dev`; `main` is the default branch (contributors' pull requests) and gets `dev` at releases.
   CI (`check`) + a review are required on `main` (maintainer bypass); `dev` blocks force push and delete.
-- First release: v0.5.6.
+- v0.5.6, the first release, is out (2026-12-27): tag, release page, both install lines checked from `main`.
 - One speech daemon (`packages/core`, ADR 0010) plays for all hosts, one voice at a time.
 - Claude Code mod (`packages/claude-code`) works in the terminal: reading, `/speak`, settings pane, speakers in
   fullscreen mode, several tabs. Untested: background sessions, `/resume`, Remote Control prompts.
 - Both plugins install from GitHub with one line, running committed builds.
-- To check by ear, in a terminal with the desktop app closed: OpenCode reads the last prompted session (READ-044
-  is Implemented, then Verified). Next: the Claude Code desktop extras, then Codex.
+- Next: the open checks below, the Claude Code desktop extras, then Codex.
 
 ## Active tasks
 
@@ -31,6 +30,10 @@ Replace-only snapshot, at most 8 bullets.
 
 ## Planned (backlog, ordered)
 
+- [ ] Check by ear: OpenCode in a terminal with the desktop app closed reads the last prompted session; then
+  READ-044 to Verified. Only a sandboxed run so far.
+- [ ] Full install on another Linux computer, best not Ubuntu: from Piper to hearing a reply, by the README only.
+- [ ] Claude Code cases the README lists as untested: background sessions, `/resume`, prompts from a phone.
 - [ ] Claude Code desktop extras: right-click "Read aloud" (CTL-017), hover-only speaker (CTL-016).
 - [ ] Codex support (`packages/codex`).
 

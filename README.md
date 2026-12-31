@@ -20,7 +20,7 @@ planned.
 - [Features](#features)
 - [Talk and listen](#talk-and-listen)
 - [Requirements](#requirements)
-- [Install](#install)
+- [Install](#install): [more voices](#more-voices)
 - [Usage](#usage): [commands](#commands), [buttons](#buttons), [settings page](#settings-page)
 - [Configuration](#configuration): [app settings](#app-settings), [project settings](#project-settings)
 - [By design, not a bug](#by-design-not-a-bug)
@@ -35,7 +35,7 @@ planned.
 - Reads replies automatically in the projects you turn it on for: every message as it's written, the
   whole final reply, or its first paragraph.
 - Reads the agent's questions with the answers it recommends, each question as you reach it; questions
-  in other sessions are announced as "<session> has a question."
+  in other sessions are announced as "\<session> has a question."
 - Speaker buttons in the session header, next to Copy under each reply, next to Quote when you select
   text, and on a question and each of its answers. Click again to stop.
 - Speeds from 1x to 4x, timed so each preset plays at that speed.
@@ -65,15 +65,19 @@ leave your machine.
 
 ## Install
 
-Install Piper and a voice first, then agent-aloud in each app you use.
+Install Piper and its voices first, then agent-aloud in each app you use.
 
-### Piper and a voice
+### Piper and two voices
 
 ```sh
 python3 -m venv ~/.local/share/piper/venv
 ~/.local/share/piper/venv/bin/pip install piper-tts==1.9.1
-~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-amy-medium
+~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-amy-medium en_GB-southern_english_female-low
 ```
+
+The first voice, `en_US-amy-medium`, is the default and reads everything. The second is optional: choose it as
+**Secondary voice** in the [settings](#settings-page) to hear progress updates in a different voice from final
+replies. Each voice is about 60 MB. For others, see [More voices](#more-voices).
 
 ### Claude Code
 
@@ -114,6 +118,28 @@ claude plugin marketplace remove agent-aloud
 OpenCode checks for updates when it starts and once a day, and installs them;
 `opencode-cli plugin update` does it now. To remove it, use the command in step 1 with `remove` in place of `add`,
 then do step 2 again.
+
+### More voices
+
+1. Listen to the voices at [piper-samples](https://rhasspy.github.io/piper-samples/) and pick one in the language
+   your agent replies in. To list every name in a shell:
+
+   ```sh
+   ~/.local/share/piper/venv/bin/python -m piper.download_voices
+   ```
+
+2. Download it by its full name, `<language>-<name>-<quality>`; several names in one command work too:
+
+   ```sh
+   ~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-ryan-medium
+   ```
+
+3. Open the [settings](#settings-page) again and choose it as **Primary voice** or **Secondary voice**. For one
+   project only, set `"voice"` or `"secondaryVoice"` in its [`.speak.jsonc`](#project-settings).
+
+To install a voice by hand, download its `.onnx` and `.onnx.json` files from
+[piper-voices](https://huggingface.co/rhasspy/piper-voices) into `~/.local/share/piper/voices`; it needs both. To
+remove a voice, delete both files.
 
 ### The latest unreleased version
 
@@ -196,7 +222,7 @@ speaker on text selection:
 | Secondary voice speed | Same as primary, or 1x to 4x presets | Same as primary |
 | Speaker on text selection | Show the speaker next to Quote | On |
 | Only the session you're viewing | On: other tabs and background sessions stay silent | On |
-| Announce questions in other sessions | Say "<session> has a question." for sessions that aren't read, and subagents | On |
+| Announce questions in other sessions | Say "\<session> has a question." for sessions that aren't read, and subagents | On |
 | Speaker under replies | Show the speaker next to Copy | On |
 | Speaker on question answers | Show speakers next to a question and on each of its answers | On |
 
@@ -240,7 +266,7 @@ ignored for its key; a file that doesn't parse is ignored as a whole.
 - **A session is silent though reading is on.** Only one session per app is read: in OpenCode the one on screen in
   the desktop app or, with that app closed, the one you prompted last; in Claude Code the tab you used last. Turn
   off "Only the session you're viewing" to hear them all.
-- **You hear "<session> has a question." but not the question.** It was asked in a session you aren't viewing, or
+- **You hear "\<session> has a question." but not the question.** It was asked in a session you aren't viewing, or
   by a subagent.
 - **Parts of a reply are skipped.** Code and tables aren't read, and a web address is read as "a link".
 - **The voice changes in the middle of a message.** With a secondary voice set, a long progress update starts in
@@ -287,10 +313,16 @@ Last checked 2026-12-27 (v0.5.6):
 Contributions are welcome, including AI-assisted ones: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
+agent-aloud is built with AI coding agents; the maintainer directs, tests and answers for every change.
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The built plugins include code from other MIT-licensed projects: see the notices for
+[Claude Code](packages/claude-code/LICENSE.third-party.md) and [OpenCode](packages/opencode/LICENSE.third-party.md).
+
+agent-aloud is an independent project, not affiliated with or endorsed by Anthropic, OpenCode or Piper. Their names
+belong to their owners.
