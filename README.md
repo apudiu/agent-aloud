@@ -20,7 +20,7 @@ planned.
 - [Features](#features)
 - [Talk and listen](#talk-and-listen)
 - [Requirements](#requirements)
-- [Install](#install)
+- [Install](#install): [more voices](#more-voices)
 - [Usage](#usage): [commands](#commands), [buttons](#buttons), [settings page](#settings-page)
 - [Configuration](#configuration): [app settings](#app-settings), [project settings](#project-settings)
 - [By design, not a bug](#by-design-not-a-bug)
@@ -65,15 +65,19 @@ leave your machine.
 
 ## Install
 
-Install Piper and a voice first, then agent-aloud in each app you use.
+Install Piper and its voices first, then agent-aloud in each app you use.
 
-### Piper and a voice
+### Piper and two voices
 
 ```sh
 python3 -m venv ~/.local/share/piper/venv
 ~/.local/share/piper/venv/bin/pip install piper-tts==1.9.1
-~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-amy-medium
+~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-amy-medium en_GB-southern_english_female-low
 ```
+
+The first voice, `en_US-amy-medium`, is the default and reads everything. The second is optional: choose it as
+**Secondary voice** in the [settings](#settings-page) to hear progress updates in a different voice from final
+replies. Each voice is about 60 MB. For others, see [More voices](#more-voices).
 
 ### Claude Code
 
@@ -114,6 +118,28 @@ claude plugin marketplace remove agent-aloud
 OpenCode checks for updates when it starts and once a day, and installs them;
 `opencode-cli plugin update` does it now. To remove it, use the command in step 1 with `remove` in place of `add`,
 then do step 2 again.
+
+### More voices
+
+1. Listen to the voices at [piper-samples](https://rhasspy.github.io/piper-samples/) and pick one in the language
+   your agent replies in. To list every name in a shell:
+
+   ```sh
+   ~/.local/share/piper/venv/bin/python -m piper.download_voices
+   ```
+
+2. Download it by its full name, `<language>-<name>-<quality>`; several names in one command work too:
+
+   ```sh
+   ~/.local/share/piper/venv/bin/python -m piper.download_voices --data-dir ~/.local/share/piper/voices en_US-ryan-medium
+   ```
+
+3. Open the [settings](#settings-page) again and choose it as **Primary voice** or **Secondary voice**. For one
+   project only, set `"voice"` or `"secondaryVoice"` in its [`.speak.jsonc`](#project-settings).
+
+To install a voice by hand, download its `.onnx` and `.onnx.json` files from
+[piper-voices](https://huggingface.co/rhasspy/piper-voices) into `~/.local/share/piper/voices`; it needs both. To
+remove a voice, delete both files.
 
 ### The latest unreleased version
 
